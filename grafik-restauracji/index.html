@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Grafik Zmian Restauracji</title>
+<title>Grafik Gospody pod Brzozami</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -202,8 +202,8 @@ pre.fmt { font-family: var(--font-mono); font-size: 0.8rem; background: var(--su
 <div class="wrap">
   <header class="top">
     <div class="brand">
-      <span class="label">Planowanie obsady sali, kuchni i baru</span>
-      <h1>Grafik zmian restauracji</h1>
+      <span class="label">Gospoda pod Brzozami · planowanie obsady baru i kuchni</span>
+      <h1>Grafik zmian</h1>
       <p>Wczytaj dane o ruchu (gości na godzinę), a aplikacja wyliczy, ile osób potrzeba w każdej godzinie, ułoży zmiany i przypisze do nich pracowników z poszanowaniem 11 h odpoczynku dobowego.</p>
     </div>
     <div class="week-pick">
@@ -348,7 +348,7 @@ tylko znacznik czasu       2026-11-02 13:15   (1 wiersz = 1 paragon)</pre>
 'use strict';
 const DAYS = ['Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota','Niedziela'];
 const DS = ['Pon','Wt','Śr','Czw','Pt','Sob','Nd'];
-const STORE = 'grafik-restauracji-v1';
+const STORE = 'grafik-gospoda-pod-brzozami-v1';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -377,32 +377,16 @@ function defaultState() {
     weekStart: isoDate(nextMonday()),
     growth: 0,
     rules: { minShift: 4, maxShift: 10, minRest: 11, prep: 1, closeAfter: 1 },
-    hours: [[11,22],[11,22],[11,22],[11,22],[11,23],[11,23],[12,21]],
+    hours: [[12,22],[12,22],[12,22],[12,22],[12,23],[12,23],[12,21]],
     roles: [
-      { id: 'kelner',  name: 'Kelner',   ratio: 20, min: 1, color: '#1f7a6d' },
-      { id: 'kucharz', name: 'Kucharz',  ratio: 28, min: 1, color: '#c2571a' },
-      { id: 'barman',  name: 'Barman',   ratio: 45, min: 0, color: '#6c4ab6' },
-      { id: 'zmywak',  name: 'Zmywak',   ratio: 70, min: 1, color: '#3f6ea8' },
+      { id: 'bar',     name: 'Bar',      ratio: 30, min: 1, color: '#6c4ab6' },
+      { id: 'kuchnia', name: 'Kuchnia',  ratio: 18, min: 1, color: '#c2571a' },
     ],
     employees: [
-      emp('Anna Kowalska', ['kelner'], 40, 5, 31),
-      emp('Piotr Nowak', ['kelner'], 40, 5, 31),
-      emp('Natalia Krawczyk', ['kelner'], 40, 5, 30),
-      emp('Katarzyna Wiśniewska', ['kelner'], 30, 4, 29, [0,1], 'wieczor'),
-      emp('Adam Piotrowski', ['kelner','barman'], 32, 4, 30),
-      emp('Aleksandra Kamińska', ['kelner'], 24, 3, 28, [0,1,2], 'dowolna'),
-      emp('Igor Grabowski', ['kelner'], 40, 5, 30),
-      emp('Michał Wójcik', ['barman','kelner'], 40, 5, 32),
-      emp('Jan Dąbrowski', ['barman'], 40, 5, 32),
-      emp('Ewa Kozłowska', ['barman'], 24, 3, 30, [3], 'wieczor'),
-      emp('Tomasz Lewandowski', ['kucharz'], 40, 5, 38),
-      emp('Marta Zielińska', ['kucharz'], 40, 5, 36),
-      emp('Bartosz Szymański', ['kucharz'], 40, 5, 34),
-      emp('Julia Pawłowska', ['kucharz'], 32, 4, 33, [6]),
-      emp('Dawid Kaczmarek', ['kucharz'], 40, 5, 34),
-      emp('Paweł Woźniak', ['kucharz','zmywak'], 32, 4, 31),
-      emp('Krzysztof Jankowski', ['zmywak'], 40, 5, 29),
-      emp('Zofia Mazur', ['zmywak'], 32, 4, 29, [], 'rano'),
+      emp('Pracownik baru', ['bar'], 40, 5, 30),
+      emp('Kucharz 1', ['kuchnia'], 40, 5, 34),
+      emp('Kucharz 2', ['kuchnia'], 40, 5, 34),
+      emp('Kucharz 3', ['kuchnia'], 40, 5, 34),
     ],
     traffic: null,
     trafficNote: '',
@@ -416,7 +400,7 @@ function emp(name, roles, maxWeek, maxDays, rate, unav = [], pref = 'dowolna') {
 function sampleCsv(st) {
   const rnd = mulberry32(20261201);
   const dayMul = [0.72, 0.78, 0.85, 0.95, 1.28, 1.45, 1.12];
-  const prof = (h) => 6 + 34 * Math.exp(-((h - 13) ** 2) / 1.6) + 48 * Math.exp(-((h - 19) ** 2) / 2.4) + (h >= 15 && h <= 17 ? 6 : 0);
+  const prof = (h) => 4 + 20 * Math.exp(-((h - 13.5) ** 2) / 2) + 24 * Math.exp(-((h - 19) ** 2) / 2.4) + (h >= 15 && h <= 17 ? 4 : 0);
   const [y,m,d] = st.weekStart.split('-').map(Number);
   const lines = ['data;godzina;goscie'];
   for (let k = 28; k >= 1; k--) {

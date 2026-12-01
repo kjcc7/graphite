@@ -1,4 +1,4 @@
-# Grafik zmian restauracji
+# Grafik zmian — Gospoda pod Brzozami
 
 Aplikacja webowa (jeden plik `index.html`, bez instalacji), która układa tygodniowy grafik pracy na podstawie danych o ruchu w restauracji.
 
