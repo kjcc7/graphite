@@ -1,0 +1,975 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Grafik Zmian Restauracji</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: narzędzie z zakładkami — Grafik (wynik) / Ruch (dane) / Zespół / Zasady; siatka godzinowa jak bloczek kuchenny. */
+:root {
+  --bg: #eef2f0;
+  --surface: #ffffff;
+  --surface-2: #f6f8f7;
+  --ink: #17211e;
+  --muted: #5a6964;
+  --line: #d6dfdb;
+  --accent: #e3a20b;
+  --accent-ink: #855a00;
+  --accent-soft: #fbefd0;
+  --ok: #2f8a5b;
+  --ok-soft: #dcf0e4;
+  --bad: #c3303c;
+  --bad-soft: #f8dcdf;
+  --over: #8a9a95;
+  --over-soft: #e7ecea;
+  --heat-0: #f6f8f7;
+  --focus: #1f6fd1;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --radius: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111715; --surface: #19211f; --surface-2: #1f2926; --ink: #e5ece9; --muted: #95a59f;
+    --line: #2d3a36; --accent: #f0b429; --accent-ink: #f3c45a; --accent-soft: #3a2f12;
+    --ok: #5cc18b; --ok-soft: #173426; --bad: #f0707a; --bad-soft: #3d1c20; --over: #7f8f8a;
+    --over-soft: #24302d; --heat-0: #1f2926; --focus: #6aa8ff; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111715; --surface: #19211f; --surface-2: #1f2926; --ink: #e5ece9; --muted: #95a59f;
+  --line: #2d3a36; --accent: #f0b429; --accent-ink: #f3c45a; --accent-soft: #3a2f12;
+  --ok: #5cc18b; --ok-soft: #173426; --bad: #f0707a; --bad-soft: #3d1c20; --over: #7f8f8a;
+  --over-soft: #24302d; --heat-0: #1f2926; --focus: #6aa8ff; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 15px/1.5 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 48px;
+}
+.wrap { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.15; }
+h1 { font-size: 1.75rem; letter-spacing: -0.01em; }
+h2 { font-size: 1.25rem; }
+h3 { font-size: 1rem; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.mono, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+
+header.top {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px;
+  padding-top: 24px;
+}
+.brand { display: flex; flex-direction: column; gap: 4px; }
+.brand p { color: var(--muted); max-width: 62ch; }
+.week-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+nav.tabs {
+  display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto;
+}
+nav.tabs button {
+  background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 14px;
+  font: 600 0.95rem var(--font-body); color: var(--muted); cursor: pointer; white-space: nowrap;
+}
+nav.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+nav.tabs button:hover { color: var(--ink); }
+
+section.panel { display: flex; flex-direction: column; gap: 20px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+.grid-2 > * { min-width: 0; }
+
+button, .btn {
+  font: 600 0.9rem var(--font-body); border-radius: 6px; padding: 8px 14px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+}
+button:hover { border-color: var(--muted); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #241800; }
+button.primary:hover { filter: brightness(1.05); }
+button.ghost { background: transparent; }
+button.danger { color: var(--bad); }
+button.small { padding: 4px 9px; font-size: 0.82rem; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+input, select, textarea {
+  font: 0.92rem var(--font-body); color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; min-width: 0;
+}
+input[type="number"] { font-family: var(--font-mono); width: 5.2em; }
+input[type="color"] { padding: 0 2px; width: 2.6em; height: 2.1em; }
+textarea { font-family: var(--font-mono); font-size: 0.82rem; width: 100%; min-height: 160px; resize: vertical; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field > span { font-size: 0.8rem; color: var(--muted); }
+
+/* KPI */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.kpi .v { font: 600 1.6rem var(--font-mono); font-variant-numeric: tabular-nums; }
+.kpi .s { font-size: 0.82rem; color: var(--muted); }
+.kpi.warn { border-color: var(--bad); background: var(--bad-soft); }
+.kpi.warn .v { color: var(--bad); }
+.kpi.good .v { color: var(--ok); }
+
+/* chips */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px;
+  font: 600 0.85rem var(--font-body); cursor: pointer; display: inline-flex; gap: 6px; align-items: center;
+}
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+
+/* day board */
+.scroll-x { overflow-x: auto; }
+.board { display: grid; gap: 2px 1px; font-size: 0.78rem; min-width: 640px; }
+.board .rl { position: sticky; left: 0; background: var(--surface); z-index: 1; padding-right: 8px; display: flex; align-items: center; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board .hh { text-align: center; color: var(--muted); font-family: var(--font-mono); font-size: 0.72rem; }
+.board .hh.prep { opacity: .6; }
+.bars { height: 96px; display: flex; align-items: flex-end; justify-content: center; position: relative; }
+.bars .b { width: 78%; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 1px; }
+.bars .bv { position: absolute; top: 0; font-family: var(--font-mono); font-size: 0.7rem; color: var(--muted); }
+.cov { text-align: center; padding: 3px 0; font-family: var(--font-mono); border-radius: 3px; font-variant-numeric: tabular-nums; }
+.cov.ok { background: var(--ok-soft); color: var(--ok); }
+.cov.under { background: var(--bad-soft); color: var(--bad); font-weight: 600; }
+.cov.over { background: var(--over-soft); color: var(--muted); }
+.cov.none { color: var(--line); }
+.shift { border-radius: 4px; padding: 3px 8px; color: #fff; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.76rem; }
+.shift.vacant { background: repeating-linear-gradient(-45deg, var(--bad-soft) 0 6px, var(--surface) 6px 12px); color: var(--bad); border: 1px dashed var(--bad); }
+.sep { grid-column: 1 / -1; height: 1px; background: var(--line); margin: 6px 0; }
+
+/* tables */
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; white-space: nowrap; }
+td.n, th.n { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.week td.cell { min-width: 92px; }
+.wshift { display: flex; flex-direction: column; gap: 1px; border-left: 3px solid var(--line); padding-left: 6px; }
+.wshift .t { font-family: var(--font-mono); font-weight: 500; }
+.wshift .r { font-size: 0.74rem; color: var(--muted); }
+.off { color: var(--line); }
+.unav { color: var(--muted); font-size: 0.75rem; }
+.bar-h { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; min-width: 60px; }
+.bar-h > i { display: block; height: 100%; background: var(--accent); }
+.bar-h.full > i { background: var(--ok); }
+
+/* heatmap */
+.heat td, .heat th { padding: 2px; border: 0; text-align: center; }
+.heat input { width: 4.2em; text-align: center; border-color: transparent; background: transparent; padding: 4px 2px; font-size: 0.82rem; }
+.heat input:focus { border-color: var(--focus); background: var(--surface); }
+.heat td.closed input { color: var(--muted); opacity: .45; }
+.heat th.h { font-family: var(--font-mono); color: var(--muted); font-weight: 400; text-transform: none; letter-spacing: 0; }
+
+.daytoggles { display: inline-flex; gap: 2px; }
+.daytoggles button { padding: 2px 6px; font-size: 0.72rem; border-radius: 4px; min-width: 2.2em; }
+.daytoggles button[aria-pressed="true"] { background: var(--bad-soft); color: var(--bad); border-color: var(--bad); text-decoration: line-through; }
+.rolechecks { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.rolechecks label { display: inline-flex; gap: 4px; align-items: center; font-size: 0.84rem; white-space: nowrap; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+
+.notes { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.notes li { padding: 8px 12px; border-radius: 6px; background: var(--surface-2); font-size: 0.88rem; }
+.notes li.bad { background: var(--bad-soft); color: var(--ink); }
+.status { font-size: 0.88rem; padding: 8px 12px; border-radius: 6px; background: var(--surface-2); }
+.status.ok { background: var(--ok-soft); }
+.status.bad { background: var(--bad-soft); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.8rem; color: var(--muted); }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+.legend i { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
+details summary { cursor: pointer; font-weight: 600; }
+pre.fmt { font-family: var(--font-mono); font-size: 0.8rem; background: var(--surface-2); padding: 10px; border-radius: 6px; margin: 6px 0 0; overflow-x: auto; }
+@media (prefers-reduced-motion: no-preference) { .bars .b { transition: height .25s ease; } }
+@media (max-width: 520px) { h1 { font-size: 1.4rem; } .card { padding: 14px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <span class="label">Planowanie obsady sali, kuchni i baru</span>
+      <h1>Grafik zmian restauracji</h1>
+      <p>Wczytaj dane o ruchu (gości na godzinę), a aplikacja wyliczy, ile osób potrzeba w każdej godzinie, ułoży zmiany i przypisze do nich pracowników z poszanowaniem 11 h odpoczynku dobowego.</p>
+    </div>
+    <div class="week-pick">
+      <label class="field"><span>Tydzień od (poniedziałek)</span><input type="date" id="weekStart"></label>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-tab="grafik" aria-selected="true">Grafik</button>
+    <button role="tab" data-tab="ruch" aria-selected="false">Dane o ruchu</button>
+    <button role="tab" data-tab="zespol" aria-selected="false">Zespół</button>
+    <button role="tab" data-tab="zasady" aria-selected="false">Zasady obsady</button>
+  </nav>
+
+  <!-- GRAFIK -->
+  <section class="panel" id="tab-grafik">
+    <div class="kpis" id="kpis"></div>
+    <div class="card">
+      <div class="card-head">
+        <h2 id="dayTitle">Dzień</h2>
+        <div class="chips" id="dayChips"></div>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--accent)"></i>prognoza gości / h</span>
+        <span><i style="background:var(--ok-soft);border:1px solid var(--ok)"></i>obsada = potrzeba</span>
+        <span><i style="background:var(--bad-soft);border:1px solid var(--bad)"></i>brakuje ludzi</span>
+        <span><i style="background:var(--over-soft);border:1px solid var(--over)"></i>nadmiar</span>
+        <span>komórka: obsadzeni / potrzebni</span>
+      </div>
+      <div class="scroll-x"><div class="board" id="board"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Tydzień — pracownicy</h2>
+        <div class="row">
+          <button id="copyTsv">Kopiuj do Excela</button>
+          <button id="downloadCsv" class="ghost">Pobierz CSV</button>
+        </div>
+      </div>
+      <div class="scroll-x"><table class="week" id="weekTable"></table></div>
+      <textarea id="tsvOut" hidden readonly></textarea>
+      <p class="muted" id="copyMsg" aria-live="polite"></p>
+    </div>
+    <div class="card">
+      <h2>Uwagi do grafiku</h2>
+      <ul class="notes" id="notes"></ul>
+    </div>
+  </section>
+
+  <!-- RUCH -->
+  <section class="panel" id="tab-ruch" hidden>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head"><h2>Import danych o ruchu</h2></div>
+        <p class="muted">Wklej eksport z systemu POS / rezerwacji albo wybierz plik CSV. Aplikacja zsumuje gości w każdej godzinie i policzy średnią dla każdego dnia tygodnia.</p>
+        <div class="row">
+          <input type="file" id="fileIn" accept=".csv,.txt,.tsv">
+          <button id="sampleBtn" class="ghost">Wstaw przykładowe dane (4 tygodnie)</button>
+        </div>
+        <textarea id="csvIn" placeholder="data;godzina;goscie&#10;2026-11-02;12;34"></textarea>
+        <div class="row">
+          <button class="primary" id="parseBtn">Przelicz prognozę z danych</button>
+        </div>
+        <div class="status" id="parseStatus" hidden></div>
+        <details>
+          <summary>Obsługiwane formaty</summary>
+          <pre class="fmt">data;godzina;goscie        2026-11-02;13;42
+data i godzina;goscie      2026-11-02 13:15;4
+dzień tygodnia;godzina;goscie   pon;13;42
+tylko znacznik czasu       2026-11-02 13:15   (1 wiersz = 1 paragon)</pre>
+          <p class="muted" style="margin-top:6px">Separator: średnik, przecinek lub tabulator. Daty RRRR-MM-DD lub DD.MM.RRRR. Nagłówek jest opcjonalny.</p>
+        </details>
+      </div>
+      <div class="card">
+        <h2>Jak liczona jest obsada</h2>
+        <p>Dla każdej godziny: <span class="mono">potrzeba = max(minimum, ⌈goście × (1 + korekta) ÷ goście na osobę⌉)</span>.</p>
+        <p class="muted">Godziny przygotowania przed otwarciem i sprzątania po zamknięciu obsadzane są minimalną liczbą osób danego stanowiska. Zmiany układane są tak, żeby pokryć szczyty (lunch, kolacja) i mieścić się w długości zmiany z zakładki „Zasady obsady”.</p>
+        <label class="field"><span>Korekta prognozy (np. +10% na sezon, −15% na ferie)</span>
+          <span class="row"><input type="number" id="growth" step="1"> <span class="muted">%</span></span>
+        </label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Prognoza: średnia liczba gości na godzinę</h2>
+        <span class="muted">Wartości można poprawiać ręcznie. Wyszarzone godziny są poza godzinami otwarcia.</span>
+      </div>
+      <div class="scroll-x"><table class="heat" id="heat"></table></div>
+    </div>
+  </section>
+
+  <!-- ZESPÓŁ -->
+  <section class="panel" id="tab-zespol" hidden>
+    <div class="card">
+      <div class="card-head">
+        <h2>Pracownicy</h2>
+        <button class="primary" id="addEmp">Dodaj pracownika</button>
+      </div>
+      <p class="muted">Zaznacz stanowiska, na których dana osoba może pracować. Przekreślone dni to dni niedostępności (urlop, uczelnia, druga praca).</p>
+      <div class="scroll-x"><table id="empTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ZASADY -->
+  <section class="panel" id="tab-zasady" hidden>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head"><h2>Stanowiska i wydajność</h2><button id="addRole" class="small">Dodaj stanowisko</button></div>
+        <p class="muted">„Gości na osobę” to ilu gości w ciągu godziny obsłuży jedna osoba. „Minimum” obowiązuje przez cały czas otwarcia oraz w godzinach przygotowania.</p>
+        <div class="scroll-x"><table id="roleTable"></table></div>
+      </div>
+      <div class="card">
+        <h2>Zmiany i odpoczynek</h2>
+        <div class="row">
+          <label class="field"><span>Najkrótsza zmiana (h)</span><input type="number" id="minShift" min="1" max="12"></label>
+          <label class="field"><span>Najdłuższa zmiana (h)</span><input type="number" id="maxShift" min="2" max="13"></label>
+          <label class="field"><span>Odpoczynek dobowy (h)</span><input type="number" id="minRest" min="0" max="24"></label>
+        </div>
+        <div class="row">
+          <label class="field"><span>Przygotowanie przed otwarciem (h)</span><input type="number" id="prep" min="0" max="4"></label>
+          <label class="field"><span>Zamykanie po zamknięciu (h)</span><input type="number" id="closeAfter" min="0" max="4"></label>
+        </div>
+        <p class="muted">Kodeks pracy wymaga co najmniej 11 h nieprzerwanego odpoczynku w każdej dobie (art. 132) i 35 h w tygodniu (art. 133). Limit dni pracy w tygodniu ustawiasz przy każdym pracowniku.</p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Godziny otwarcia</h2>
+      <div class="scroll-x"><table id="hoursTable"></table></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Dane aplikacji</h2>
+        <button class="danger" id="resetBtn">Przywróć dane przykładowe</button>
+      </div>
+      <p class="muted">Ustawienia, zespół i prognoza zapisują się w tej przeglądarce.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+'use strict';
+const DAYS = ['Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota','Niedziela'];
+const DS = ['Pon','Wt','Śr','Czw','Pt','Sob','Nd'];
+const STORE = 'grafik-restauracji-v1';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const pad = (n) => String(n).padStart(2, '0');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---------- daty ---------- */
+function nextMonday() {
+  const d = new Date(); d.setHours(0,0,0,0);
+  const wd = (d.getDay() + 6) % 7;
+  d.setDate(d.getDate() + (wd === 0 ? 0 : 7 - wd));
+  return d;
+}
+const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+function weekDates() {
+  const [y,m,dd] = state.weekStart.split('-').map(Number);
+  return DAYS.map((_, i) => new Date(y, m-1, dd + i));
+}
+const shortDate = (d) => `${d.getDate()}.${pad(d.getMonth()+1)}`;
+
+/* ---------- dane przykładowe ---------- */
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function defaultState() {
+  return {
+    weekStart: isoDate(nextMonday()),
+    growth: 0,
+    rules: { minShift: 4, maxShift: 10, minRest: 11, prep: 1, closeAfter: 1 },
+    hours: [[11,22],[11,22],[11,22],[11,22],[11,23],[11,23],[12,21]],
+    roles: [
+      { id: 'kelner',  name: 'Kelner',   ratio: 20, min: 1, color: '#1f7a6d' },
+      { id: 'kucharz', name: 'Kucharz',  ratio: 28, min: 1, color: '#c2571a' },
+      { id: 'barman',  name: 'Barman',   ratio: 45, min: 0, color: '#6c4ab6' },
+      { id: 'zmywak',  name: 'Zmywak',   ratio: 70, min: 1, color: '#3f6ea8' },
+    ],
+    employees: [
+      emp('Anna Kowalska', ['kelner'], 40, 5, 31),
+      emp('Piotr Nowak', ['kelner'], 40, 5, 31),
+      emp('Natalia Krawczyk', ['kelner'], 40, 5, 30),
+      emp('Katarzyna Wiśniewska', ['kelner'], 30, 4, 29, [0,1], 'wieczor'),
+      emp('Adam Piotrowski', ['kelner','barman'], 32, 4, 30),
+      emp('Aleksandra Kamińska', ['kelner'], 24, 3, 28, [0,1,2], 'dowolna'),
+      emp('Igor Grabowski', ['kelner'], 40, 5, 30),
+      emp('Michał Wójcik', ['barman','kelner'], 40, 5, 32),
+      emp('Jan Dąbrowski', ['barman'], 40, 5, 32),
+      emp('Ewa Kozłowska', ['barman'], 24, 3, 30, [3], 'wieczor'),
+      emp('Tomasz Lewandowski', ['kucharz'], 40, 5, 38),
+      emp('Marta Zielińska', ['kucharz'], 40, 5, 36),
+      emp('Bartosz Szymański', ['kucharz'], 40, 5, 34),
+      emp('Julia Pawłowska', ['kucharz'], 32, 4, 33, [6]),
+      emp('Dawid Kaczmarek', ['kucharz'], 40, 5, 34),
+      emp('Paweł Woźniak', ['kucharz','zmywak'], 32, 4, 31),
+      emp('Krzysztof Jankowski', ['zmywak'], 40, 5, 29),
+      emp('Zofia Mazur', ['zmywak'], 32, 4, 29, [], 'rano'),
+    ],
+    traffic: null,
+    trafficNote: '',
+    csv: '',
+  };
+}
+function emp(name, roles, maxWeek, maxDays, rate, unav = [], pref = 'dowolna') {
+  return { id: uid(), name, roles, maxWeek, maxDays, rate, unav, pref };
+}
+
+function sampleCsv(st) {
+  const rnd = mulberry32(20261201);
+  const dayMul = [0.72, 0.78, 0.85, 0.95, 1.28, 1.45, 1.12];
+  const prof = (h) => 6 + 34 * Math.exp(-((h - 13) ** 2) / 1.6) + 48 * Math.exp(-((h - 19) ** 2) / 2.4) + (h >= 15 && h <= 17 ? 6 : 0);
+  const [y,m,d] = st.weekStart.split('-').map(Number);
+  const lines = ['data;godzina;goscie'];
+  for (let k = 28; k >= 1; k--) {
+    const dt = new Date(y, m-1, d - k);
+    const wd = (dt.getDay() + 6) % 7;
+    const [o, c] = st.hours[wd];
+    for (let h = o; h < c; h++) {
+      let g = prof(h) * dayMul[wd] * (0.85 + rnd() * 0.3);
+      if (wd === 6 && h >= 12 && h <= 15) g *= 1.35; // niedzielny obiad rodzinny
+      lines.push(`${isoDate(dt)};${h};${Math.round(g)}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+/* ---------- parser CSV ---------- */
+const DAY_ALIASES = [
+  ['pon','poniedziałek','poniedzialek','mon','monday','pn'],
+  ['wt','wto','wtorek','tue','tuesday'],
+  ['śr','sr','śro','sro','środa','sroda','wed','wednesday'],
+  ['czw','cz','czwartek','thu','thursday'],
+  ['pt','pią','pia','piątek','piatek','fri','friday'],
+  ['sob','so','sobota','sat','saturday'],
+  ['nd','nie','niedz','niedziela','sun','sunday'],
+];
+function dayFromName(s) {
+  const t = s.trim().toLowerCase().replace(/\.$/, '');
+  for (let i = 0; i < 7; i++) if (DAY_ALIASES[i].includes(t)) return i;
+  if (/^[1-7]$/.test(t)) return Number(t) - 1;
+  return -1;
+}
+function parseDateTime(s) {
+  s = s.trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2})(?::(\d{2}))?)?/);
+  if (m) return { key: `${m[1]}-${pad(m[2])}-${pad(m[3])}`, wd: (new Date(+m[1], +m[2]-1, +m[3]).getDay() + 6) % 7, hour: m[4] != null ? +m[4] : null };
+  m = s.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})(?:[ T,]+(\d{1,2})(?::(\d{2}))?)?/);
+  if (m) return { key: `${m[3]}-${pad(m[2])}-${pad(m[1])}`, wd: (new Date(+m[3], +m[2]-1, +m[1]).getDay() + 6) % 7, hour: m[4] != null ? +m[4] : null };
+  const wd = dayFromName(s);
+  if (wd >= 0) return { key: 'dzien-' + wd, wd, hour: null, weekdayOnly: true };
+  return null;
+}
+function parseHour(s) {
+  const m = String(s).trim().match(/^(\d{1,2})/);
+  if (!m) return null;
+  const h = +m[1];
+  return h >= 0 && h <= 23 ? h : null;
+}
+function parseTraffic(text) {
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (!lines.length) return { error: 'Brak danych do wczytania. Wklej tekst albo wybierz plik.' };
+  const first = lines[0];
+  const delim = first.includes(';') ? ';' : first.includes('\t') ? '\t' : ',';
+  let rows = lines.map(l => l.split(delim).map(c => c.trim().replace(/^"|"$/g, '')));
+  let cols = { date: 0, hour: -1, count: -1 };
+  const head = rows[0].map(c => c.toLowerCase());
+  const isHeader = !parseDateTime(rows[0][0] || '');
+  if (isHeader) {
+    const find = (re) => head.findIndex(h => re.test(h));
+    const dIdx = find(/data|date|dzie|day|czas|time|timestamp/);
+    const hIdx = find(/godz|hour|^h$/);
+    const cIdx = find(/go[sś]ci|guest|liczba|count|klient|paragon|covers|osob|ilo/);
+    cols = { date: dIdx >= 0 ? dIdx : 0, hour: hIdx, count: cIdx };
+    if (cols.hour === cols.date) cols.hour = -1;
+    rows = rows.slice(1);
+  } else {
+    const n = rows[0].length;
+    cols = n >= 3 ? { date: 0, hour: 1, count: 2 } : n === 2 ? { date: 0, hour: -1, count: 1 } : { date: 0, hour: -1, count: -1 };
+  }
+  const sums = {}; const keyWd = {}; let ok = 0, bad = 0; const datesSeen = [];
+  for (const r of rows) {
+    const dt = parseDateTime(r[cols.date] || '');
+    if (!dt) { bad++; continue; }
+    let hour = cols.hour >= 0 ? parseHour(r[cols.hour]) : dt.hour;
+    if (hour == null) { bad++; continue; }
+    let cnt = cols.count >= 0 ? parseFloat(String(r[cols.count]).replace(',', '.')) : 1;
+    if (!isFinite(cnt)) { bad++; continue; }
+    (sums[dt.key] ||= new Array(24).fill(0))[hour] += cnt;
+    keyWd[dt.key] = dt.wd;
+    if (!dt.weekdayOnly) datesSeen.push(dt.key);
+    ok++;
+  }
+  if (!ok) return { error: 'Nie udało się odczytać żadnego wiersza. Sprawdź, czy pierwsza kolumna to data (RRRR-MM-DD) lub dzień tygodnia, a kolejne to godzina i liczba gości.' };
+  const traffic = Array.from({ length: 7 }, () => new Array(24).fill(0));
+  const nDays = new Array(7).fill(0);
+  for (const k in sums) {
+    const wd = keyWd[k]; nDays[wd]++;
+    for (let h = 0; h < 24; h++) traffic[wd][h] += sums[k][h];
+  }
+  for (let d = 0; d < 7; d++) for (let h = 0; h < 24; h++) traffic[d][h] = nDays[d] ? Math.round(traffic[d][h] / nDays[d] * 10) / 10 : 0;
+  datesSeen.sort();
+  return { traffic, ok, bad, nDays, from: datesSeen[0], to: datesSeen[datesSeen.length - 1] };
+}
+
+/* ---------- stan ---------- */
+let state;
+function load() {
+  try { const raw = localStorage.getItem(STORE); if (raw) return JSON.parse(raw); } catch (e) {}
+  return null;
+}
+function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {} }
+function initState(fresh) {
+  state = (!fresh && load()) || defaultState();
+  if (!state.traffic) {
+    state.csv = sampleCsv(state);
+    const p = parseTraffic(state.csv);
+    state.traffic = p.traffic;
+    state.trafficNote = `Dane przykładowe: ${p.ok} wierszy z 4 tygodni (${p.from} – ${p.to}).`;
+  }
+}
+
+/* ---------- silnik grafiku ---------- */
+function dayWindow(d) {
+  const [o, c] = state.hours[d];
+  if (!(c > o)) return null;
+  return { open: o, close: c, s: Math.max(0, o - state.rules.prep), e: Math.min(24, c + state.rules.closeAfter) };
+}
+function demand(d, role) {
+  const w = dayWindow(d); if (!w) return null;
+  const k = 1 + (Number(state.growth) || 0) / 100;
+  const need = {};
+  for (let h = w.s; h < w.e; h++) {
+    if (h < w.open || h >= w.close) { need[h] = role.min; continue; }
+    const g = (state.traffic[d][h] || 0) * k;
+    need[h] = Math.max(role.min, role.ratio > 0 ? Math.ceil(g / role.ratio - 1e-9) : 0);
+  }
+  return need;
+}
+function buildShifts(d, role) {
+  const w = dayWindow(d); if (!w) return [];
+  const need = demand(d, role);
+  const minS = clamp(Number(state.rules.minShift) || 4, 1, 24);
+  const maxS = Math.max(minS, Number(state.rules.maxShift) || 10);
+  const shifts = [];
+  const coverAt = (t) => shifts.reduce((n, sh) => n + (sh.start <= t && sh.end > t ? 1 : 0), 0);
+  for (let h = w.s; h < w.e; h++) {
+    let guard = 0;
+    while (coverAt(h) < need[h] && guard++ < 50) {
+      let start = h;
+      if (w.e - start < minS) start = Math.max(w.s, w.e - minS);
+      let end = Math.min(w.e, start + minS);
+      while (end < w.e && end - start < maxS && need[end] > coverAt(end)) end++;
+      // nie zostawiaj krótkiego ogona, który wymagałby osobnej zmiany
+      if (end < w.e && w.e - start <= maxS) {
+        let tail = false;
+        for (let t = end; t < w.e; t++) if (need[t] > coverAt(t)) { tail = true; break; }
+        if (tail && w.e - end < minS) end = w.e;
+      }
+      shifts.push({ day: d, role: role.id, start, end });
+    }
+  }
+  return shifts;
+}
+function schedule() {
+  const shifts = [];
+  for (let d = 0; d < 7; d++) for (const r of state.roles) shifts.push(...buildShifts(d, r));
+  const emps = state.employees;
+  const book = {}; // empId -> {hours, days:{d:{start,end}}}
+  emps.forEach(e => book[e.id] = { hours: 0, days: {} });
+  const eligible = (e, sh) => {
+    if (!e.roles.includes(sh.role)) return false;
+    if ((e.unav || []).includes(sh.day)) return false;
+    const b = book[e.id];
+    if (b.days[sh.day]) return false;
+    if (Object.keys(b.days).length >= (Number(e.maxDays) || 7)) return false;
+    const len = sh.end - sh.start;
+    if (b.hours + len > (Number(e.maxWeek) || 0)) return false;
+    const rest = Number(state.rules.minRest) || 0;
+    const prev = b.days[sh.day - 1], next = b.days[sh.day + 1];
+    if (prev && (24 - prev.end) + sh.start < rest) return false;
+    if (next && (24 - sh.end) + next.start < rest) return false;
+    return true;
+  };
+  const pool = {}; state.roles.forEach(r => pool[r.id] = emps.filter(e => e.roles.includes(r.id)).length);
+  const order = shifts.map((sh, i) => ({ sh, i })).sort((a, b) =>
+    (pool[a.sh.role] - pool[b.sh.role]) || ((b.sh.end - b.sh.start) - (a.sh.end - a.sh.start)) || (a.sh.day - b.sh.day) || (a.sh.start - b.sh.start));
+  for (const { sh } of order) {
+    let best = null, bestScore = Infinity;
+    for (const e of emps) {
+      if (!eligible(e, sh)) continue;
+      const b = book[e.id];
+      let score = b.hours / Math.max(1, Number(e.maxWeek));
+      score += (e.roles.length - 1) * 0.04;
+      if (e.roles[0] !== sh.role) score += 0.08; // stanowisko podstawowe = pierwsze zaznaczone
+      if (e.pref === 'rano' && sh.start >= 14) score += 0.35;
+      if (e.pref === 'wieczor' && sh.end <= 17) score += 0.35;
+      if (score < bestScore) { bestScore = score; best = e; }
+    }
+    if (best) {
+      sh.emp = best.id;
+      const b = book[best.id];
+      b.hours += sh.end - sh.start;
+      b.days[sh.day] = { start: sh.start, end: sh.end, role: sh.role };
+    }
+  }
+  return { shifts, book };
+}
+
+/* ---------- render: grafik ---------- */
+let result = null;
+let selDay = 0;
+const roleById = (id) => state.roles.find(r => r.id === id) || { name: id, color: '#777' };
+const empById = (id) => state.employees.find(e => e.id === id);
+
+function coverageStats() {
+  let needH = 0, underH = 0, underByDay = new Array(7).fill(0);
+  for (let d = 0; d < 7; d++) {
+    const w = dayWindow(d); if (!w) continue;
+    for (const r of state.roles) {
+      const need = demand(d, r);
+      for (let h = w.s; h < w.e; h++) {
+        const have = result.shifts.filter(s => s.emp && s.day === d && s.role === r.id && s.start <= h && s.end > h).length;
+        needH += need[h];
+        const u = Math.max(0, need[h] - have);
+        underH += u; underByDay[d] += u;
+      }
+    }
+  }
+  return { needH, underH, underByDay };
+}
+
+function renderSchedule() {
+  result = schedule();
+  const cov = coverageStats();
+  const filled = result.shifts.filter(s => s.emp);
+  const vacant = result.shifts.filter(s => !s.emp);
+  const hours = filled.reduce((a, s) => a + s.end - s.start, 0);
+  const cost = filled.reduce((a, s) => a + (s.end - s.start) * (Number(empById(s.emp).rate) || 0), 0);
+  const covPct = cov.needH ? Math.round((1 - cov.underH / cov.needH) * 1000) / 10 : 100;
+  const guests = state.traffic.reduce((a, row, d) => { const w = dayWindow(d); if (!w) return a; let s = 0; for (let h = w.open; h < w.close; h++) s += row[h]; return a + s; }, 0) * (1 + (Number(state.growth)||0)/100);
+  $('#kpis').innerHTML = `
+    <div class="kpi"><span class="label">Godziny pracy</span><span class="v">${hours}</span><span class="s">${filled.length} zmian w tygodniu</span></div>
+    <div class="kpi ${vacant.length ? 'warn' : 'good'}"><span class="label">Nieobsadzone zmiany</span><span class="v">${vacant.length}</span><span class="s">${vacant.length ? vacant.reduce((a,s)=>a+s.end-s.start,0) + ' h do uzupełnienia' : 'wszystkie zmiany mają ludzi'}</span></div>
+    <div class="kpi ${covPct < 100 ? '' : 'good'}"><span class="label">Pokrycie zapotrzebowania</span><span class="v">${covPct.toLocaleString('pl-PL')}%</span><span class="s">${cov.needH} osobogodzin potrzebnych</span></div>
+    <div class="kpi"><span class="label">Koszt pracy</span><span class="v">${Math.round(cost).toLocaleString('pl-PL')} zł</span><span class="s">${guests ? (cost / guests).toFixed(2).replace('.', ',') + ' zł na gościa · ' + Math.round(guests).toLocaleString('pl-PL') + ' gości' : ''}</span></div>`;
+
+  const dates = weekDates();
+  $('#dayChips').innerHTML = DAYS.map((_, d) =>
+    `<button class="chip" aria-pressed="${d === selDay}" data-day="${d}">${DS[d]} ${shortDate(dates[d])}${cov.underByDay[d] ? '<span class="dot" title="braki obsady"></span>' : ''}</button>`).join('');
+  renderBoard(selDay);
+  renderWeek(dates);
+  renderNotes(vacant, cov);
+}
+
+function renderBoard(d) {
+  const dates = weekDates();
+  const w = dayWindow(d);
+  $('#dayTitle').textContent = `${DAYS[d]}, ${shortDate(dates[d])}`;
+  const board = $('#board');
+  if (!w) { board.style.gridTemplateColumns = '1fr'; board.innerHTML = '<p class="muted">Restauracja zamknięta.</p>'; return; }
+  const n = w.e - w.s;
+  board.style.gridTemplateColumns = `minmax(96px, 150px) repeat(${n}, minmax(38px, 1fr))`;
+  const col = (h) => h - w.s + 2;
+  const k = 1 + (Number(state.growth) || 0) / 100;
+  let max = 1; for (let h = w.open; h < w.close; h++) max = Math.max(max, state.traffic[d][h] * k);
+  let html = `<div class="rl muted" style="grid-row:1">Godzina</div>`;
+  for (let h = w.s; h < w.e; h++) html += `<div class="hh ${h < w.open || h >= w.close ? 'prep' : ''}" style="grid-column:${col(h)};grid-row:1">${h}:00</div>`;
+  html += `<div class="rl" style="grid-row:2">Goście / h</div>`;
+  for (let h = w.s; h < w.e; h++) {
+    const g = (h >= w.open && h < w.close) ? state.traffic[d][h] * k : 0;
+    html += `<div class="bars" style="grid-column:${col(h)};grid-row:2" title="${h}:00 – ${Math.round(g)} gości"><span class="bv">${g ? Math.round(g) : ''}</span><div class="b" style="height:${Math.round(g / max * 78)}px"></div></div>`;
+  }
+  let row = 3;
+  html += `<div class="sep" style="grid-row:${row++}"></div>`;
+  for (const r of state.roles) {
+    const need = demand(d, r);
+    html += `<div class="rl" style="grid-row:${row}"><span class="swatch" style="background:${esc(r.color)};margin-right:6px"></span>${esc(r.name)}</div>`;
+    for (let h = w.s; h < w.e; h++) {
+      const have = result.shifts.filter(s => s.emp && s.day === d && s.role === r.id && s.start <= h && s.end > h).length;
+      const cls = need[h] === 0 && have === 0 ? 'none' : have < need[h] ? 'under' : have > need[h] ? 'over' : 'ok';
+      html += `<div class="cov ${cls}" style="grid-column:${col(h)};grid-row:${row}">${need[h] === 0 && have === 0 ? '·' : have + '/' + need[h]}</div>`;
+    }
+    row++;
+  }
+  html += `<div class="sep" style="grid-row:${row++}"></div>`;
+  const dayShifts = result.shifts.filter(s => s.day === d).sort((a, b) =>
+    state.roles.indexOf(roleById(a.role)) - state.roles.indexOf(roleById(b.role)) || a.start - b.start);
+  for (const s of dayShifts) {
+    const r = roleById(s.role); const e = s.emp && empById(s.emp);
+    const label = e ? `${e.name} · ${s.start}–${s.end}` : `Wakat: ${r.name} ${s.start}–${s.end}`;
+    html += `<div class="rl muted" style="grid-row:${row};font-weight:400">${esc(r.name)}</div>`;
+    html += `<div class="shift ${e ? '' : 'vacant'}" style="grid-row:${row};grid-column:${col(s.start)} / ${col(s.end)};${e ? 'background:' + esc(r.color) : ''}" title="${esc(label)}">${esc(label)}</div>`;
+    row++;
+  }
+  board.innerHTML = html;
+}
+
+function renderWeek(dates) {
+  const rows = state.employees.map(e => {
+    const b = result.book[e.id];
+    const cells = DAYS.map((_, d) => {
+      const x = b.days[d];
+      if (x) { const r = roleById(x.role); return `<td class="cell"><div class="wshift" style="border-left-color:${esc(r.color)}"><span class="t">${x.start}–${x.end}</span><span class="r">${esc(r.name)}</span></div></td>`; }
+      if ((e.unav || []).includes(d)) return `<td class="cell"><span class="unav">niedostępny</span></td>`;
+      return `<td class="cell"><span class="off">wolne</span></td>`;
+    }).join('');
+    const pct = Math.min(100, Math.round(b.hours / Math.max(1, e.maxWeek) * 100));
+    return `<tr><td><strong>${esc(e.name)}</strong><br><span class="muted" style="font-size:.78rem">${e.roles.map(id => esc(roleById(id).name)).join(', ')}</span></td>${cells}
+      <td class="n">${b.hours} / ${e.maxWeek}<div class="bar-h ${pct >= 100 ? 'full' : ''}"><i style="width:${pct}%"></i></div></td></tr>`;
+  }).join('');
+  const vac = DAYS.map((_, d) => {
+    const v = result.shifts.filter(s => !s.emp && s.day === d);
+    return `<td class="cell">${v.map(s => `<div class="wshift" style="border-left-color:var(--bad)"><span class="t">${s.start}–${s.end}</span><span class="r">${esc(roleById(s.role).name)}</span></div>`).join('') || '<span class="off">—</span>'}</td>`;
+  }).join('');
+  $('#weekTable').innerHTML = `<thead><tr><th>Pracownik</th>${DAYS.map((_, d) => `<th>${DS[d]} ${shortDate(dates[d])}</th>`).join('')}<th class="n">Godziny</th></tr></thead>
+    <tbody>${rows}<tr><td><span class="pill bad">Wakaty</span></td>${vac}<td></td></tr></tbody>`;
+}
+
+function renderNotes(vacant, cov) {
+  const notes = [];
+  if (vacant.length) {
+    const byRole = {};
+    vacant.forEach(s => byRole[s.role] = (byRole[s.role] || 0) + (s.end - s.start));
+    for (const id in byRole) notes.push(['bad', `Brakuje ${byRole[id]} h na stanowisku ${roleById(id).name}. Dodaj osobę z tym stanowiskiem, zwiększ limit godzin lub dni u obecnych pracowników albo przeszkol kogoś z innego stanowiska.`]);
+  }
+  state.employees.forEach(e => {
+    const b = result.book[e.id];
+    if (!e.roles.length) notes.push(['bad', `${e.name} nie ma przypisanego stanowiska, więc nie dostanie żadnej zmiany.`]);
+    else if (b.hours === 0) notes.push(['', `${e.name} nie ma w tym tygodniu żadnej zmiany.`]);
+    else if (b.hours < e.maxWeek * 0.5) notes.push(['', `${e.name}: tylko ${b.hours} h z ${e.maxWeek} h możliwych.`]);
+  });
+  const over = [];
+  for (let d = 0; d < 7; d++) {
+    const w = dayWindow(d); if (!w) continue;
+    for (const r of state.roles) {
+      const need = demand(d, r);
+      let x = 0;
+      for (let h = w.s; h < w.e; h++) x += Math.max(0, result.shifts.filter(s => s.emp && s.day === d && s.role === r.id && s.start <= h && s.end > h).length - need[h]);
+      if (x >= 4) over.push(`${DS[d]} ${r.name} (+${x} h)`);
+    }
+  }
+  if (over.length) notes.push(['', `Nadmiar obsady wynika z minimalnej długości zmiany (${state.rules.minShift} h): ${over.join(', ')}. Krótsza zmiana minimalna zmniejszy nadmiar.`]);
+  if (!notes.length) notes.push(['', 'Grafik pokrywa całe zapotrzebowanie i wszyscy pracownicy mają godziny.']);
+  $('#notes').innerHTML = notes.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join('');
+}
+
+function exportRows() {
+  const dates = weekDates();
+  const head = ['Pracownik', 'Stanowiska', ...DAYS.map((_, d) => `${DS[d]} ${shortDate(dates[d])}`), 'Suma h'];
+  const rows = [head];
+  state.employees.forEach(e => {
+    const b = result.book[e.id];
+    rows.push([e.name, e.roles.map(id => roleById(id).name).join('/'),
+      ...DAYS.map((_, d) => b.days[d] ? `${b.days[d].start}:00-${b.days[d].end}:00 ${roleById(b.days[d].role).name}` : ((e.unav || []).includes(d) ? 'niedostępny' : 'wolne')), String(b.hours)]);
+  });
+  rows.push(['WAKATY', '', ...DAYS.map((_, d) => result.shifts.filter(s => !s.emp && s.day === d).map(s => `${s.start}:00-${s.end}:00 ${roleById(s.role).name}`).join(', ')), '']);
+  return rows;
+}
+
+/* ---------- render: ruch ---------- */
+function heatColor(v, max) {
+  if (!v) return 'var(--heat-0)';
+  const a = Math.min(1, v / max);
+  return `color-mix(in srgb, var(--accent) ${Math.round(12 + a * 70)}%, var(--surface))`;
+}
+function renderHeat() {
+  let lo = 24, hi = 0;
+  for (let d = 0; d < 7; d++) { const w = dayWindow(d); if (w) { lo = Math.min(lo, w.s); hi = Math.max(hi, w.e); } }
+  if (hi <= lo) { lo = 8; hi = 23; }
+  let max = 1; state.traffic.forEach(r => r.forEach(v => max = Math.max(max, v)));
+  let html = `<thead><tr><th></th>${DS.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>`;
+  for (let h = lo; h < hi; h++) {
+    html += `<tr><th class="h">${h}:00</th>`;
+    for (let d = 0; d < 7; d++) {
+      const [o, c] = state.hours[d];
+      const v = state.traffic[d][h];
+      html += `<td class="${h < o || h >= c ? 'closed' : ''}" style="background:${heatColor(v, max)}"><input id="t-${d}-${h}" data-d="${d}" data-h="${h}" type="number" min="0" step="1" value="${v}" aria-label="${DAYS[d]} ${h}:00"></td>`;
+    }
+    html += '</tr>';
+  }
+  $('#heat').innerHTML = html + '</tbody>';
+  $('#growth').value = state.growth;
+  $('#csvIn').value = state.csv || '';
+  const st = $('#parseStatus');
+  if (state.trafficNote) { st.hidden = false; st.className = 'status ok'; st.textContent = state.trafficNote; }
+}
+
+/* ---------- render: zespół ---------- */
+function renderEmployees() {
+  const rows = state.employees.map(e => `<tr data-id="${e.id}">
+    <td><input id="en-${e.id}" data-f="name" value="${esc(e.name)}" style="width:13em" aria-label="Imię i nazwisko"></td>
+    <td><div class="rolechecks">${state.roles.map(r => `<label><input type="checkbox" data-f="role" data-role="${esc(r.id)}" ${e.roles.includes(r.id) ? 'checked' : ''}><span class="swatch" style="background:${esc(r.color)}"></span>${esc(r.name)}</label>`).join('')}</div></td>
+    <td><input id="ew-${e.id}" data-f="maxWeek" type="number" min="0" max="60" value="${e.maxWeek}" aria-label="Maks. godzin w tygodniu"></td>
+    <td><input id="ed-${e.id}" data-f="maxDays" type="number" min="1" max="7" value="${e.maxDays}" aria-label="Maks. dni w tygodniu"></td>
+    <td><input id="er-${e.id}" data-f="rate" type="number" min="0" step="0.5" value="${e.rate}" aria-label="Stawka zł/h"></td>
+    <td><div class="daytoggles">${DS.map((x, d) => `<button type="button" data-f="unav" data-day="${d}" aria-pressed="${(e.unav || []).includes(d)}" title="${DAYS[d]}">${x}</button>`).join('')}</div></td>
+    <td><select id="ep-${e.id}" data-f="pref" aria-label="Preferencja">${[['dowolna','dowolna'],['rano','rano'],['wieczor','wieczór']].map(([v,l]) => `<option value="${v}" ${e.pref === v ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+    <td><button class="small danger ghost" data-f="del" aria-label="Usuń ${esc(e.name)}">Usuń</button></td>
+  </tr>`).join('');
+  $('#empTable').innerHTML = `<thead><tr><th>Imię i nazwisko</th><th>Stanowiska</th><th>Maks. h / tydz.</th><th>Maks. dni</th><th>Stawka zł/h</th><th>Niedostępny w</th><th>Pora</th><th></th></tr></thead><tbody>${rows}</tbody>`;
+}
+
+/* ---------- render: zasady ---------- */
+function renderRules() {
+  $('#roleTable').innerHTML = `<thead><tr><th>Stanowisko</th><th class="n">Gości na osobę / h</th><th class="n">Minimum</th><th>Kolor</th><th></th></tr></thead><tbody>${
+    state.roles.map((r, i) => `<tr data-i="${i}">
+      <td><input id="rn-${esc(r.id)}" data-f="name" value="${esc(r.name)}" style="width:9em" aria-label="Nazwa stanowiska"></td>
+      <td class="n"><input id="rr-${esc(r.id)}" data-f="ratio" type="number" min="1" value="${r.ratio}" aria-label="Gości na osobę"></td>
+      <td class="n"><input id="rm-${esc(r.id)}" data-f="min" type="number" min="0" value="${r.min}" aria-label="Minimum osób"></td>
+      <td><input id="rc-${esc(r.id)}" data-f="color" type="color" value="${esc(r.color)}" aria-label="Kolor"></td>
+      <td><button class="small danger ghost" data-f="del">Usuń</button></td></tr>`).join('')}</tbody>`;
+  for (const k of ['minShift','maxShift','minRest','prep','closeAfter']) $('#' + k).value = state.rules[k];
+  $('#hoursTable').innerHTML = `<thead><tr><th>Dzień</th><th>Otwarcie</th><th>Zamknięcie</th><th>Status</th></tr></thead><tbody>${
+    DAYS.map((x, d) => { const [o, c] = state.hours[d]; return `<tr data-d="${d}"><td>${x}</td>
+      <td><input id="ho-${d}" data-f="0" type="number" min="0" max="23" value="${o}" aria-label="${x} otwarcie"> :00</td>
+      <td><input id="hc-${d}" data-f="1" type="number" min="1" max="24" value="${c}" aria-label="${x} zamknięcie"> :00</td>
+      <td>${c > o ? `<span class="pill ok">${c - o} h</span>` : '<span class="pill bad">zamknięte</span>'}</td></tr>`; }).join('')}</tbody>`;
+}
+
+/* ---------- zdarzenia ---------- */
+function setTab(t) {
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+  ['grafik','ruch','zespol','zasady'].forEach(x => $('#tab-' + x).hidden = x !== t);
+  if (t === 'grafik') renderSchedule();
+  if (t === 'ruch') renderHeat();
+  if (t === 'zespol') renderEmployees();
+  if (t === 'zasady') renderRules();
+  try { localStorage.setItem(STORE + '-tab', t); } catch (e) {}
+}
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) setTab(b.dataset.tab); });
+$('#dayChips').addEventListener('click', e => {
+  const b = e.target.closest('[data-day]'); if (!b) return;
+  selDay = +b.dataset.day;
+  document.querySelectorAll('#dayChips .chip').forEach(c => c.setAttribute('aria-pressed', String(+c.dataset.day === selDay)));
+  renderBoard(selDay);
+});
+$('#weekStart').addEventListener('change', e => {
+  const v = e.target.value; if (!v) return;
+  const [y,m,d] = v.split('-').map(Number); const dt = new Date(y, m-1, d);
+  dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+  state.weekStart = isoDate(dt); e.target.value = state.weekStart; save(); renderSchedule();
+});
+
+// kopiowanie / eksport
+$('#copyTsv').addEventListener('click', () => {
+  const tsv = exportRows().map(r => r.join('\t')).join('\n');
+  const out = $('#tsvOut'), msg = $('#copyMsg');
+  const fallback = () => { out.hidden = false; out.value = tsv; out.focus(); out.select(); msg.textContent = 'Zaznaczyłem tabelę poniżej — skopiuj ją skrótem Ctrl+C i wklej do Excela lub Arkuszy Google.'; };
+  try {
+    navigator.clipboard.writeText(tsv).then(() => { out.hidden = true; msg.textContent = 'Skopiowano. Wklej do Excela lub Arkuszy Google (Ctrl+V).'; }, fallback);
+  } catch (e) { fallback(); }
+});
+$('#downloadCsv').addEventListener('click', () => {
+  const csv = '﻿' + exportRows().map(r => r.map(c => /[;"\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c).join(';')).join('\r\n');
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `grafik-${state.weekStart}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    $('#copyMsg').textContent = 'Jeśli plik się nie pobrał (np. w podglądzie), użyj przycisku „Kopiuj do Excela”.';
+  } catch (e) { $('#copyMsg').textContent = 'Pobieranie jest tu zablokowane — użyj „Kopiuj do Excela”.'; }
+});
+
+// ruch
+$('#sampleBtn').addEventListener('click', () => { $('#csvIn').value = sampleCsv(state); });
+$('#fileIn').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { $('#csvIn').value = String(rd.result); doParse(f.name); };
+  rd.readAsText(f, 'utf-8');
+});
+$('#parseBtn').addEventListener('click', () => doParse());
+function doParse(fname) {
+  const text = $('#csvIn').value;
+  const p = parseTraffic(text);
+  const st = $('#parseStatus'); st.hidden = false;
+  if (p.error) { st.className = 'status bad'; st.textContent = p.error; return; }
+  state.traffic = p.traffic; state.csv = text.length < 400000 ? text : '';
+  const missing = p.nDays.map((n, d) => n ? null : DS[d]).filter(Boolean);
+  state.trafficNote = `${fname ? fname + ': ' : ''}wczytano ${p.ok} wierszy${p.bad ? `, pominięto ${p.bad}` : ''}${p.from ? ` (${p.from} – ${p.to})` : ''}. Liczba dni w średniej: ${p.nDays.map((n, d) => DS[d] + ' ' + n).join(', ')}.${missing.length ? ' Brak danych dla: ' + missing.join(', ') + '.' : ''}`;
+  save(); renderHeat();
+}
+$('#heat').addEventListener('change', e => {
+  const t = e.target; if (!t.dataset.d) return;
+  state.traffic[+t.dataset.d][+t.dataset.h] = Math.max(0, parseFloat(t.value) || 0);
+  state.trafficNote = (state.trafficNote || '').replace(/ \(zmieniono ręcznie\)$/, '') + ' (zmieniono ręcznie)';
+  save(); renderHeat();
+});
+$('#growth').addEventListener('change', e => { state.growth = parseFloat(e.target.value) || 0; save(); });
+
+// zespół
+$('#addEmp').addEventListener('click', () => {
+  state.employees.push(emp('Nowy pracownik', [state.roles[0]?.id].filter(Boolean), 40, 5, 30));
+  save(); renderEmployees();
+  const last = document.querySelector('#empTable tbody tr:last-child input'); if (last) { last.focus(); last.select(); }
+});
+$('#empTable').addEventListener('input', e => {
+  const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+  const em = state.employees.find(x => x.id === tr.dataset.id); const f = e.target.dataset.f;
+  if (f === 'name' || f === 'pref') em[f] = e.target.value;
+  else if (['maxWeek','maxDays','rate'].includes(f)) em[f] = parseFloat(e.target.value) || 0;
+  else if (f === 'role') {
+    const id = e.target.dataset.role;
+    em.roles = e.target.checked ? [...em.roles, id] : em.roles.filter(r => r !== id);
+  }
+  save();
+});
+$('#empTable').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const tr = b.closest('tr[data-id]'); const em = state.employees.find(x => x.id === tr.dataset.id);
+  if (b.dataset.f === 'unav') {
+    const d = +b.dataset.day; em.unav = em.unav || [];
+    em.unav = em.unav.includes(d) ? em.unav.filter(x => x !== d) : [...em.unav, d];
+    b.setAttribute('aria-pressed', String(em.unav.includes(d)));
+    save();
+  } else if (b.dataset.f === 'del') {
+    if (b.dataset.armed) { state.employees = state.employees.filter(x => x !== em); save(); renderEmployees(); }
+    else { b.dataset.armed = '1'; b.textContent = 'Na pewno?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Usuń'; } }, 3000); }
+  }
+});
+
+// zasady
+$('#roleTable').addEventListener('input', e => {
+  const tr = e.target.closest('tr[data-i]'); if (!tr) return;
+  const r = state.roles[+tr.dataset.i]; const f = e.target.dataset.f;
+  if (f === 'name' || f === 'color') r[f] = e.target.value;
+  else r[f] = Math.max(f === 'ratio' ? 1 : 0, parseFloat(e.target.value) || 0);
+  save();
+});
+$('#roleTable').addEventListener('click', e => {
+  const b = e.target.closest('button[data-f="del"]'); if (!b) return;
+  if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Na pewno?'; return; }
+  const r = state.roles[+b.closest('tr').dataset.i];
+  state.roles = state.roles.filter(x => x !== r);
+  state.employees.forEach(em => em.roles = em.roles.filter(id => id !== r.id));
+  save(); renderRules();
+});
+$('#addRole').addEventListener('click', () => {
+  state.roles.push({ id: 'r' + uid(), name: 'Nowe stanowisko', ratio: 30, min: 0, color: '#8a6d3b' });
+  save(); renderRules();
+});
+for (const k of ['minShift','maxShift','minRest','prep','closeAfter']) {
+  $('#' + k).addEventListener('change', e => { state.rules[k] = Math.max(0, parseFloat(e.target.value) || 0); save(); });
+}
+$('#hoursTable').addEventListener('change', e => {
+  const tr = e.target.closest('tr[data-d]'); if (!tr) return;
+  state.hours[+tr.dataset.d][+e.target.dataset.f] = clamp(parseInt(e.target.value) || 0, 0, 24);
+  save(); renderRules();
+});
+$('#resetBtn').addEventListener('click', e => {
+  const b = e.currentTarget;
+  if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Kliknij ponownie, aby nadpisać wszystkie dane'; return; }
+  delete b.dataset.armed; b.textContent = 'Przywróć dane przykładowe';
+  initState(true); save(); $('#weekStart').value = state.weekStart; renderRules();
+});
+
+/* ---------- start ---------- */
+initState(false);
+$('#weekStart').value = state.weekStart;
+selDay = 5;
+let startTab = 'grafik';
+try { startTab = localStorage.getItem(STORE + '-tab') || 'grafik'; } catch (e) {}
+setTab(['grafik','ruch','zespol','zasady'].includes(startTab) ? startTab : 'grafik');
+})();
+</script>
+</body>
+</html>
