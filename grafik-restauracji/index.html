@@ -358,12 +358,13 @@ raport godzinowy z kasy    Godzina realizacji,...,Ilość transakcji,...</pre>
 'use strict';
 const DAYS = ['Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota','Niedziela'];
 const DS = ['Pon','Wt','Śr','Czw','Pt','Sob','Nd'];
-const STORE = 'grafik-gospoda-pod-brzozami-v2';
+const STORE = 'grafik-gospoda-pod-brzozami-v3';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Math.random().toString(36).slice(2, 9);
 const pad = (n) => String(n).padStart(2, '0');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fmtN = (v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)).toLocaleString('pl-PL');
 
 /* ---------- daty ---------- */
 function nextMonday() {
@@ -389,8 +390,8 @@ function defaultState() {
     rules: { minShift: 4, maxShift: 10, minRest: 11, prep: 1, closeAfter: 1 },
     hours: [[13,20],[13,20],[13,20],[13,20],[13,20],[13,20],[13,20]],
     roles: [
-      { id: 'bar',     name: 'Bar',      ratio: 50, min: 1, color: '#6c4ab6' },
-      { id: 'kuchnia', name: 'Kuchnia',  ratio: 16, min: 1, color: '#c2571a' },
+      { id: 'bar',     name: 'Bar',      ratio: 20, min: 1, color: '#6c4ab6' },
+      { id: 'kuchnia', name: 'Kuchnia',  ratio: 8, min: 1, color: '#c2571a' },
     ],
     employees: [
       emp('Pracownik baru', ['bar'], 40, 5, 30),
@@ -508,13 +509,17 @@ function parseTraffic(text, reportDays = 1) {
       : n >= 3 ? { date: 0, hour: 1, count: 2 } : n === 2 ? { date: 0, hour: -1, count: 1 } : { date: 0, hour: -1, count: -1 };
   }
   const profileOnly = cols.date < 0;
-  const sums = {}; const keyWd = {}; let ok = 0, bad = 0, summary = 0; const datesSeen = [];
+  const sums = {}; const keyWd = {}; let ok = 0, bad = 0, summary = 0, summaryCount = 0; const datesSeen = [];
   for (const r of rows) {
     let dt;
     if (profileOnly) dt = { key: 'profil', wd: -1, hour: null };
     else { dt = parseDateTime(r[cols.date] || ''); if (!dt) { if (/^(-|razem|suma|total|ogółem)?$/i.test(r[cols.date] || '')) summary++; else bad++; continue; } }
     const hour = cols.hour >= 0 ? parseHour(r[cols.hour]) : dt.hour;
-    if (hour == null) { if (/^(-|razem|suma|total|ogółem)?$/i.test(String(r[cols.hour] ?? '').trim())) summary++; else bad++; continue; }
+    if (hour == null) {
+      if (/^(-|razem|suma|total|ogółem)?$/i.test(String(r[cols.hour] ?? '').trim())) { summary++; if (cols.count >= 0) summaryCount = num(r[cols.count]) || 0; }
+      else bad++;
+      continue;
+    }
     const cnt = cols.count >= 0 ? num(r[cols.count]) : 1;
     if (!isFinite(cnt)) { bad++; continue; }
     (sums[dt.key] ||= new Array(24).fill(0))[hour] += cnt;
@@ -527,7 +532,11 @@ function parseTraffic(text, reportDays = 1) {
   const nDays = new Array(7).fill(0);
   if (profileOnly) {
     const div = Math.max(1, Number(reportDays) || 1);
-    for (let d = 0; d < 7; d++) { nDays[d] = div; for (let h = 0; h < 24; h++) traffic[d][h] = Math.round(sums.profil[h] / div * 10) / 10; }
+    const total = sums.profil.reduce((a, v) => a + v, 0);
+    // jeśli wiersz podsumowania ma więcej transakcji niż suma godzin, rozkład godzinowy skalujemy do podsumowania
+    const scale = summaryCount > total * 1.05 ? summaryCount / total : 1;
+    for (let d = 0; d < 7; d++) { nDays[d] = div; for (let h = 0; h < 24; h++) traffic[d][h] = Math.round(sums.profil[h] * scale / div * 100) / 100; }
+    var scaled = scale !== 1 ? { from: total, to: summaryCount } : null;
   } else {
     for (const k in sums) {
       const wd = keyWd[k]; nDays[wd]++;
@@ -536,7 +545,7 @@ function parseTraffic(text, reportDays = 1) {
     for (let d = 0; d < 7; d++) for (let h = 0; h < 24; h++) traffic[d][h] = nDays[d] ? Math.round(traffic[d][h] / nDays[d] * 10) / 10 : 0;
   }
   datesSeen.sort();
-  return { traffic, ok, bad, summary, nDays, profileOnly, unit, countName, from: datesSeen[0], to: datesSeen[datesSeen.length - 1] };
+  return { traffic, ok, bad, summary, nDays, scaled: typeof scaled !== 'undefined' ? scaled : null, profileOnly, unit, countName, from: datesSeen[0], to: datesSeen[datesSeen.length - 1] };
 }
 
 /* ---------- stan ---------- */
@@ -569,7 +578,7 @@ function applyParse(p, fname) {
   const what = p.countName ? ` Liczone z kolumny „${p.countName}”.` : '';
   const extra = `${p.bad ? `, pominięto ${p.bad}` : ''}${p.summary ? `, pominięto wiersz podsumowania` : ''}`;
   if (p.profileOnly) {
-    state.trafficNote = `${fname ? fname + ': ' : ''}wczytano zestawienie godzinowe bez dat (${p.ok} godzin${extra}).${what} Ten sam rozkład przyjęto dla każdego dnia tygodnia, podzielony przez ${state.reportDays} ${state.reportDays === 1 ? 'dzień' : 'dni'} raportu.`;
+    state.trafficNote = `${fname ? fname + ': ' : ''}wczytano zestawienie godzinowe bez dat (${p.ok} godzin${extra}).${what} Ten sam rozkład przyjęto dla każdego dnia tygodnia, podzielony przez ${state.reportDays} ${state.reportDays === 1 ? 'dzień' : 'dni'} raportu.${p.scaled ? ` Godziny sumują się do ${p.scaled.from}, a wiersz podsumowania do ${p.scaled.to} — przyjęto rozkład z godzin i sumę z podsumowania.` : ''}`;
   } else {
     const missing = p.nDays.map((n, d) => n ? null : DS[d]).filter(Boolean);
     state.trafficNote = `${fname ? fname + ': ' : ''}wczytano ${p.ok} wierszy${extra}${p.from ? ` (${p.from} – ${p.to})` : ''}.${what} Liczba dni w średniej: ${p.nDays.map((n, d) => DS[d] + ' ' + n).join(', ')}.${missing.length ? ' Brak danych dla: ' + missing.join(', ') + '.' : ''}`;
@@ -759,7 +768,7 @@ function renderBoard(d) {
   $('#legendUnit').textContent = `prognoza: ${U().many} / h`;
   for (let h = w.s; h < w.e; h++) {
     const g = (h >= w.open && h < w.close) ? state.traffic[d][h] * k : 0;
-    html += `<div class="bars" style="grid-column:${col(h)};grid-row:2" title="${h}:00 – ${Math.round(g)} ${U().many}"><span class="bv">${g ? Math.round(g) : ''}</span><div class="b" style="height:${Math.round(g / max * 78)}px"></div></div>`;
+    html += `<div class="bars" style="grid-column:${col(h)};grid-row:2" title="${h}:00 – ${fmtN(g)} ${U().many}"><span class="bv">${g ? fmtN(g) : ''}</span><div class="b" style="height:${Math.round(g / max * 78)}px"></div></div>`;
   }
   let row = 3;
   html += `<div class="sep" style="grid-row:${row++}"></div>`;
