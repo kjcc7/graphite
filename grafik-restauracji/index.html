@@ -227,7 +227,7 @@ pre.fmt { font-family: var(--font-mono); font-size: 0.8rem; background: var(--su
         <div class="chips" id="dayChips"></div>
       </div>
       <div class="legend">
-        <span><i style="background:var(--accent)"></i>prognoza gości / h</span>
+        <span><i style="background:var(--accent)"></i><span id="legendUnit">prognoza gości / h</span></span>
         <span><i style="background:var(--ok-soft);border:1px solid var(--ok)"></i>obsada = potrzeba</span>
         <span><i style="background:var(--bad-soft);border:1px solid var(--bad)"></i>brakuje ludzi</span>
         <span><i style="background:var(--over-soft);border:1px solid var(--over)"></i>nadmiar</span>
@@ -258,28 +258,31 @@ pre.fmt { font-family: var(--font-mono); font-size: 0.8rem; background: var(--su
     <div class="grid-2">
       <div class="card">
         <div class="card-head"><h2>Import danych o ruchu</h2></div>
-        <p class="muted">Wklej eksport z systemu POS / rezerwacji albo wybierz plik CSV. Aplikacja zsumuje gości w każdej godzinie i policzy średnią dla każdego dnia tygodnia.</p>
+        <p class="muted">Wklej eksport z kasy (POS) albo wybierz plik CSV, np. raport „Sprzedaż rachunków” z kolumnami „Godzina realizacji” i „Ilość transakcji”. Aplikacja zsumuje gości lub rachunki w każdej godzinie i policzy średnią dla każdego dnia tygodnia.</p>
         <div class="row">
           <input type="file" id="fileIn" accept=".csv,.txt,.tsv">
           <button id="sampleBtn" class="ghost">Wstaw przykładowe dane (4 tygodnie)</button>
         </div>
         <textarea id="csvIn" placeholder="data;godzina;goscie&#10;2026-11-02;12;34"></textarea>
         <div class="row">
-          <button class="primary" id="parseBtn">Przelicz prognozę z danych</button>
+          <label class="field"><span>Raport bez dat obejmuje dni</span><input type="number" id="reportDays" min="1" max="366" value="1"></label>
+          <button class="primary" id="parseBtn" style="align-self:flex-end">Przelicz prognozę z danych</button>
         </div>
+        <p class="muted" style="font-size:.82rem">Jeśli raport z kasy ma tylko godziny (bez dat) i obejmuje np. cały miesiąc, wpisz liczbę dni otwarcia w tym okresie — wtedy dostaniesz średnią na jeden dzień.</p>
         <div class="status" id="parseStatus" hidden></div>
         <details>
           <summary>Obsługiwane formaty</summary>
           <pre class="fmt">data;godzina;goscie        2026-11-02;13;42
 data i godzina;goscie      2026-11-02 13:15;4
 dzień tygodnia;godzina;goscie   pon;13;42
-tylko znacznik czasu       2026-11-02 13:15   (1 wiersz = 1 paragon)</pre>
+tylko znacznik czasu       2026-11-02 13:15   (1 wiersz = 1 paragon)
+raport godzinowy z kasy    Godzina realizacji,...,Ilość transakcji,...</pre>
           <p class="muted" style="margin-top:6px">Separator: średnik, przecinek lub tabulator. Daty RRRR-MM-DD lub DD.MM.RRRR. Nagłówek jest opcjonalny.</p>
         </details>
       </div>
       <div class="card">
         <h2>Jak liczona jest obsada</h2>
-        <p>Dla każdej godziny: <span class="mono">potrzeba = max(minimum, ⌈goście × (1 + korekta) ÷ goście na osobę⌉)</span>.</p>
+        <p>Dla każdej godziny: <span class="mono">potrzeba = max(minimum, ⌈ruch × (1 + korekta) ÷ ruch na osobę⌉)</span>, gdzie ruch to goście albo rachunki na godzinę.</p>
         <p class="muted">Godziny przygotowania przed otwarciem i sprzątania po zamknięciu obsadzane są minimalną liczbą osób danego stanowiska. Zmiany układane są tak, żeby pokryć szczyty (lunch, kolacja) i mieścić się w długości zmiany z zakładki „Zasady obsady”.</p>
         <label class="field"><span>Korekta prognozy (np. +10% na sezon, −15% na ferie)</span>
           <span class="row"><input type="number" id="growth" step="1"> <span class="muted">%</span></span>
@@ -288,7 +291,7 @@ tylko znacznik czasu       2026-11-02 13:15   (1 wiersz = 1 paragon)</pre>
     </div>
     <div class="card">
       <div class="card-head">
-        <h2>Prognoza: średnia liczba gości na godzinę</h2>
+        <h2 id="heatTitle">Prognoza: średnia liczba gości na godzinę</h2>
         <span class="muted">Wartości można poprawiać ręcznie. Wyszarzone godziny są poza godzinami otwarcia.</span>
       </div>
       <div class="scroll-x"><table class="heat" id="heat"></table></div>
@@ -312,7 +315,7 @@ tylko znacznik czasu       2026-11-02 13:15   (1 wiersz = 1 paragon)</pre>
     <div class="grid-2">
       <div class="card">
         <div class="card-head"><h2>Stanowiska i wydajność</h2><button id="addRole" class="small">Dodaj stanowisko</button></div>
-        <p class="muted">„Gości na osobę” to ilu gości w ciągu godziny obsłuży jedna osoba. „Minimum” obowiązuje przez cały czas otwarcia oraz w godzinach przygotowania.</p>
+        <p class="muted">„Ruch na osobę” to ilu gości (albo rachunków, jeśli dane pochodzą z raportu sprzedaży) w ciągu godziny obsłuży jedna osoba. „Minimum” obowiązuje przez cały czas otwarcia oraz w godzinach przygotowania.</p>
         <div class="scroll-x"><table id="roleTable"></table></div>
       </div>
       <div class="card">
@@ -348,7 +351,7 @@ tylko znacznik czasu       2026-11-02 13:15   (1 wiersz = 1 paragon)</pre>
 'use strict';
 const DAYS = ['Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota','Niedziela'];
 const DS = ['Pon','Wt','Śr','Czw','Pt','Sob','Nd'];
-const STORE = 'grafik-gospoda-pod-brzozami-v1';
+const STORE = 'grafik-gospoda-pod-brzozami-v2';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -377,10 +380,10 @@ function defaultState() {
     weekStart: isoDate(nextMonday()),
     growth: 0,
     rules: { minShift: 4, maxShift: 10, minRest: 11, prep: 1, closeAfter: 1 },
-    hours: [[12,22],[12,22],[12,22],[12,22],[12,23],[12,23],[12,21]],
+    hours: [[13,20],[13,20],[13,20],[13,20],[13,20],[13,20],[13,20]],
     roles: [
-      { id: 'bar',     name: 'Bar',      ratio: 30, min: 1, color: '#6c4ab6' },
-      { id: 'kuchnia', name: 'Kuchnia',  ratio: 18, min: 1, color: '#c2571a' },
+      { id: 'bar',     name: 'Bar',      ratio: 50, min: 1, color: '#6c4ab6' },
+      { id: 'kuchnia', name: 'Kuchnia',  ratio: 16, min: 1, color: '#c2571a' },
     ],
     employees: [
       emp('Pracownik baru', ['bar'], 40, 5, 30),
@@ -390,6 +393,8 @@ function defaultState() {
     ],
     traffic: null,
     trafficNote: '',
+    unit: 'goscie',
+    reportDays: 1,
     csv: '',
   };
 }
@@ -448,50 +453,83 @@ function parseHour(s) {
   const h = +m[1];
   return h >= 0 && h <= 23 ? h : null;
 }
-function parseTraffic(text) {
-  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+function splitCsvLine(line, delim) {
+  const out = []; let cur = '', q = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (q) {
+      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (ch === '"') q = false;
+      else cur += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === delim) { out.push(cur.trim()); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+function detectDelim(line) {
+  const bare = line.replace(/"[^"]*"/g, '');
+  const counts = [';', '\t', ','].map(d => [d, bare.split(d).length - 1]);
+  counts.sort((a, b) => b[1] - a[1]);
+  return counts[0][1] > 0 ? counts[0][0] : ',';
+}
+const num = (v) => parseFloat(String(v).replace(/\s/g, '').replace(',', '.'));
+/* reportDays: na ile dni rozłożyć raport bez dat (np. zestawienie godzinowe z kasy za cały miesiąc) */
+function parseTraffic(text, reportDays = 1) {
+  const lines = text.replace(/^﻿/, '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   if (!lines.length) return { error: 'Brak danych do wczytania. Wklej tekst albo wybierz plik.' };
-  const first = lines[0];
-  const delim = first.includes(';') ? ';' : first.includes('\t') ? '\t' : ',';
-  let rows = lines.map(l => l.split(delim).map(c => c.trim().replace(/^"|"$/g, '')));
-  let cols = { date: 0, hour: -1, count: -1 };
+  const delim = detectDelim(lines[0]);
+  let rows = lines.map(l => splitCsvLine(l, delim));
+  let cols = { date: 0, hour: -1, count: -1 }, unit = 'goscie', countName = '';
   const head = rows[0].map(c => c.toLowerCase());
-  const isHeader = !parseDateTime(rows[0][0] || '');
+  const isHeader = !parseDateTime(rows[0][0] || '') && parseHour(rows[0][0] || '') == null;
   if (isHeader) {
-    const find = (re) => head.findIndex(h => re.test(h));
-    const dIdx = find(/data|date|dzie|day|czas|time|timestamp/);
+    const find = (re, skip = []) => head.findIndex((h, i) => re.test(h) && !skip.includes(i));
     const hIdx = find(/godz|hour|^h$/);
-    const cIdx = find(/go[sś]ci|guest|liczba|count|klient|paragon|covers|osob|ilo/);
-    cols = { date: dIdx >= 0 ? dIdx : 0, hour: hIdx, count: cIdx };
-    if (cols.hour === cols.date) cols.hour = -1;
+    const dIdx = find(/^(data|date|dzie|day|timestamp)|data |czas/, [hIdx]);
+    let cIdx = find(/go[sś]ci|guest|covers|os[oó]b/);
+    if (cIdx < 0) { cIdx = find(/transakc|rachun|paragon|bill|receipt|ilo[sś][cć]|liczba|count/); if (cIdx >= 0) unit = 'rachunki'; }
+    cols = { date: dIdx, hour: hIdx, count: cIdx };
+    countName = cIdx >= 0 ? rows[0][cIdx] : '';
     rows = rows.slice(1);
+    if (cols.date < 0 && cols.hour < 0) cols.date = 0;
   } else {
     const n = rows[0].length;
-    cols = n >= 3 ? { date: 0, hour: 1, count: 2 } : n === 2 ? { date: 0, hour: -1, count: 1 } : { date: 0, hour: -1, count: -1 };
+    const firstIsHour = parseDateTime(rows[0][0]) == null;
+    cols = firstIsHour ? { date: -1, hour: 0, count: n > 1 ? 1 : -1 }
+      : n >= 3 ? { date: 0, hour: 1, count: 2 } : n === 2 ? { date: 0, hour: -1, count: 1 } : { date: 0, hour: -1, count: -1 };
   }
-  const sums = {}; const keyWd = {}; let ok = 0, bad = 0; const datesSeen = [];
+  const profileOnly = cols.date < 0;
+  const sums = {}; const keyWd = {}; let ok = 0, bad = 0, summary = 0; const datesSeen = [];
   for (const r of rows) {
-    const dt = parseDateTime(r[cols.date] || '');
-    if (!dt) { bad++; continue; }
-    let hour = cols.hour >= 0 ? parseHour(r[cols.hour]) : dt.hour;
-    if (hour == null) { bad++; continue; }
-    let cnt = cols.count >= 0 ? parseFloat(String(r[cols.count]).replace(',', '.')) : 1;
+    let dt;
+    if (profileOnly) dt = { key: 'profil', wd: -1, hour: null };
+    else { dt = parseDateTime(r[cols.date] || ''); if (!dt) { if (/^(-|razem|suma|total|ogółem)?$/i.test(r[cols.date] || '')) summary++; else bad++; continue; } }
+    const hour = cols.hour >= 0 ? parseHour(r[cols.hour]) : dt.hour;
+    if (hour == null) { if (/^(-|razem|suma|total|ogółem)?$/i.test(String(r[cols.hour] ?? '').trim())) summary++; else bad++; continue; }
+    const cnt = cols.count >= 0 ? num(r[cols.count]) : 1;
     if (!isFinite(cnt)) { bad++; continue; }
     (sums[dt.key] ||= new Array(24).fill(0))[hour] += cnt;
     keyWd[dt.key] = dt.wd;
-    if (!dt.weekdayOnly) datesSeen.push(dt.key);
+    if (!profileOnly && !dt.weekdayOnly) datesSeen.push(dt.key);
     ok++;
   }
-  if (!ok) return { error: 'Nie udało się odczytać żadnego wiersza. Sprawdź, czy pierwsza kolumna to data (RRRR-MM-DD) lub dzień tygodnia, a kolejne to godzina i liczba gości.' };
+  if (!ok) return { error: 'Nie udało się odczytać żadnego wiersza. Plik powinien mieć kolumnę z godziną (np. „Godzina realizacji”) lub datą oraz kolumnę z liczbą gości albo transakcji.' };
   const traffic = Array.from({ length: 7 }, () => new Array(24).fill(0));
   const nDays = new Array(7).fill(0);
-  for (const k in sums) {
-    const wd = keyWd[k]; nDays[wd]++;
-    for (let h = 0; h < 24; h++) traffic[wd][h] += sums[k][h];
+  if (profileOnly) {
+    const div = Math.max(1, Number(reportDays) || 1);
+    for (let d = 0; d < 7; d++) { nDays[d] = div; for (let h = 0; h < 24; h++) traffic[d][h] = Math.round(sums.profil[h] / div * 10) / 10; }
+  } else {
+    for (const k in sums) {
+      const wd = keyWd[k]; nDays[wd]++;
+      for (let h = 0; h < 24; h++) traffic[wd][h] += sums[k][h];
+    }
+    for (let d = 0; d < 7; d++) for (let h = 0; h < 24; h++) traffic[d][h] = nDays[d] ? Math.round(traffic[d][h] / nDays[d] * 10) / 10 : 0;
   }
-  for (let d = 0; d < 7; d++) for (let h = 0; h < 24; h++) traffic[d][h] = nDays[d] ? Math.round(traffic[d][h] / nDays[d] * 10) / 10 : 0;
   datesSeen.sort();
-  return { traffic, ok, bad, nDays, from: datesSeen[0], to: datesSeen[datesSeen.length - 1] };
+  return { traffic, ok, bad, summary, nDays, profileOnly, unit, countName, from: datesSeen[0], to: datesSeen[datesSeen.length - 1] };
 }
 
 /* ---------- stan ---------- */
@@ -503,13 +541,36 @@ function load() {
 function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {} }
 function initState(fresh) {
   state = (!fresh && load()) || defaultState();
+  state.unit ||= 'goscie'; state.reportDays ||= 1;
   if (!state.traffic) {
+    const preset = window.GRAFIK_PRESET;
+    if (preset && preset.csv) {
+      state.csv = preset.csv; state.reportDays = preset.reportDays || 1;
+      applyParse(parseTraffic(state.csv, state.reportDays), preset.name);
+      if (state.traffic) return;
+    }
     state.csv = sampleCsv(state);
     const p = parseTraffic(state.csv);
-    state.traffic = p.traffic;
+    state.traffic = p.traffic; state.unit = 'goscie';
     state.trafficNote = `Dane przykładowe: ${p.ok} wierszy z 4 tygodni (${p.from} – ${p.to}).`;
   }
 }
+
+function applyParse(p, fname) {
+  if (p.error) return;
+  state.traffic = p.traffic; state.unit = p.unit;
+  const what = p.countName ? ` Liczone z kolumny „${p.countName}”.` : '';
+  const extra = `${p.bad ? `, pominięto ${p.bad}` : ''}${p.summary ? `, pominięto wiersz podsumowania` : ''}`;
+  if (p.profileOnly) {
+    state.trafficNote = `${fname ? fname + ': ' : ''}wczytano zestawienie godzinowe bez dat (${p.ok} godzin${extra}).${what} Ten sam rozkład przyjęto dla każdego dnia tygodnia, podzielony przez ${state.reportDays} ${state.reportDays === 1 ? 'dzień' : 'dni'} raportu.`;
+  } else {
+    const missing = p.nDays.map((n, d) => n ? null : DS[d]).filter(Boolean);
+    state.trafficNote = `${fname ? fname + ': ' : ''}wczytano ${p.ok} wierszy${extra}${p.from ? ` (${p.from} – ${p.to})` : ''}.${what} Liczba dni w średniej: ${p.nDays.map((n, d) => DS[d] + ' ' + n).join(', ')}.${missing.length ? ' Brak danych dla: ' + missing.join(', ') + '.' : ''}`;
+  }
+}
+const U = () => state.unit === 'rachunki'
+  ? { many: 'rachunków', one: 'rachunek', cap: 'Rachunki', per: 'rachunków na osobę / h' }
+  : { many: 'gości', one: 'gościa', cap: 'Goście', per: 'gości na osobę / h' };
 
 /* ---------- silnik grafiku ---------- */
 function dayWindow(d) {
@@ -634,7 +695,7 @@ function renderSchedule() {
     <div class="kpi"><span class="label">Godziny pracy</span><span class="v">${hours}</span><span class="s">${filled.length} zmian w tygodniu</span></div>
     <div class="kpi ${vacant.length ? 'warn' : 'good'}"><span class="label">Nieobsadzone zmiany</span><span class="v">${vacant.length}</span><span class="s">${vacant.length ? vacant.reduce((a,s)=>a+s.end-s.start,0) + ' h do uzupełnienia' : 'wszystkie zmiany mają ludzi'}</span></div>
     <div class="kpi ${covPct < 100 ? '' : 'good'}"><span class="label">Pokrycie zapotrzebowania</span><span class="v">${covPct.toLocaleString('pl-PL')}%</span><span class="s">${cov.needH} osobogodzin potrzebnych</span></div>
-    <div class="kpi"><span class="label">Koszt pracy</span><span class="v">${Math.round(cost).toLocaleString('pl-PL')} zł</span><span class="s">${guests ? (cost / guests).toFixed(2).replace('.', ',') + ' zł na gościa · ' + Math.round(guests).toLocaleString('pl-PL') + ' gości' : ''}</span></div>`;
+    <div class="kpi"><span class="label">Koszt pracy</span><span class="v">${Math.round(cost).toLocaleString('pl-PL')} zł</span><span class="s">${guests ? (cost / guests).toFixed(2).replace('.', ',') + ' zł na ' + U().one + ' · ' + Math.round(guests).toLocaleString('pl-PL') + ' ' + U().many + ' / tydz.' : ''}</span></div>`;
 
   const dates = weekDates();
   $('#dayChips').innerHTML = DAYS.map((_, d) =>
@@ -657,10 +718,11 @@ function renderBoard(d) {
   let max = 1; for (let h = w.open; h < w.close; h++) max = Math.max(max, state.traffic[d][h] * k);
   let html = `<div class="rl muted" style="grid-row:1">Godzina</div>`;
   for (let h = w.s; h < w.e; h++) html += `<div class="hh ${h < w.open || h >= w.close ? 'prep' : ''}" style="grid-column:${col(h)};grid-row:1">${h}:00</div>`;
-  html += `<div class="rl" style="grid-row:2">Goście / h</div>`;
+  html += `<div class="rl" style="grid-row:2">${U().cap} / h</div>`;
+  $('#legendUnit').textContent = `prognoza: ${U().many} / h`;
   for (let h = w.s; h < w.e; h++) {
     const g = (h >= w.open && h < w.close) ? state.traffic[d][h] * k : 0;
-    html += `<div class="bars" style="grid-column:${col(h)};grid-row:2" title="${h}:00 – ${Math.round(g)} gości"><span class="bv">${g ? Math.round(g) : ''}</span><div class="b" style="height:${Math.round(g / max * 78)}px"></div></div>`;
+    html += `<div class="bars" style="grid-column:${col(h)};grid-row:2" title="${h}:00 – ${Math.round(g)} ${U().many}"><span class="bv">${g ? Math.round(g) : ''}</span><div class="b" style="height:${Math.round(g / max * 78)}px"></div></div>`;
   }
   let row = 3;
   html += `<div class="sep" style="grid-row:${row++}"></div>`;
@@ -773,6 +835,8 @@ function renderHeat() {
   $('#heat').innerHTML = html + '</tbody>';
   $('#growth').value = state.growth;
   $('#csvIn').value = state.csv || '';
+  $('#reportDays').value = state.reportDays || 1;
+  $('#heatTitle').textContent = `Prognoza: średnia liczba ${U().many} na godzinę`;
   const st = $('#parseStatus');
   if (state.trafficNote) { st.hidden = false; st.className = 'status ok'; st.textContent = state.trafficNote; }
 }
@@ -794,10 +858,10 @@ function renderEmployees() {
 
 /* ---------- render: zasady ---------- */
 function renderRules() {
-  $('#roleTable').innerHTML = `<thead><tr><th>Stanowisko</th><th class="n">Gości na osobę / h</th><th class="n">Minimum</th><th>Kolor</th><th></th></tr></thead><tbody>${
+  $('#roleTable').innerHTML = `<thead><tr><th>Stanowisko</th><th class="n">${U().cap} na osobę / h</th><th class="n">Minimum</th><th>Kolor</th><th></th></tr></thead><tbody>${
     state.roles.map((r, i) => `<tr data-i="${i}">
       <td><input id="rn-${esc(r.id)}" data-f="name" value="${esc(r.name)}" style="width:9em" aria-label="Nazwa stanowiska"></td>
-      <td class="n"><input id="rr-${esc(r.id)}" data-f="ratio" type="number" min="1" value="${r.ratio}" aria-label="Gości na osobę"></td>
+      <td class="n"><input id="rr-${esc(r.id)}" data-f="ratio" type="number" min="1" value="${r.ratio}" aria-label="Ruch na osobę"></td>
       <td class="n"><input id="rm-${esc(r.id)}" data-f="min" type="number" min="0" value="${r.min}" aria-label="Minimum osób"></td>
       <td><input id="rc-${esc(r.id)}" data-f="color" type="color" value="${esc(r.color)}" aria-label="Kolor"></td>
       <td><button class="small danger ghost" data-f="del">Usuń</button></td></tr>`).join('')}</tbody>`;
@@ -864,12 +928,12 @@ $('#fileIn').addEventListener('change', e => {
 $('#parseBtn').addEventListener('click', () => doParse());
 function doParse(fname) {
   const text = $('#csvIn').value;
-  const p = parseTraffic(text);
+  state.reportDays = Math.max(1, parseInt($('#reportDays').value) || 1);
+  const p = parseTraffic(text, state.reportDays);
   const st = $('#parseStatus'); st.hidden = false;
   if (p.error) { st.className = 'status bad'; st.textContent = p.error; return; }
-  state.traffic = p.traffic; state.csv = text.length < 400000 ? text : '';
-  const missing = p.nDays.map((n, d) => n ? null : DS[d]).filter(Boolean);
-  state.trafficNote = `${fname ? fname + ': ' : ''}wczytano ${p.ok} wierszy${p.bad ? `, pominięto ${p.bad}` : ''}${p.from ? ` (${p.from} – ${p.to})` : ''}. Liczba dni w średniej: ${p.nDays.map((n, d) => DS[d] + ' ' + n).join(', ')}.${missing.length ? ' Brak danych dla: ' + missing.join(', ') + '.' : ''}`;
+  state.csv = text.length < 400000 ? text : '';
+  applyParse(p, fname);
   save(); renderHeat();
 }
 $('#heat').addEventListener('change', e => {
