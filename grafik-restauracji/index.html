@@ -223,6 +223,13 @@ pre.fmt { font-family: var(--font-mono); font-size: 0.8rem; background: var(--su
     <div class="kpis" id="kpis"></div>
     <div class="card">
       <div class="card-head">
+        <h2>Zapotrzebowanie na ludzi</h2>
+        <span class="muted">Wyliczone z prognozy ruchu, przed ułożeniem zmian. Etat = 40 h w tygodniu.</span>
+      </div>
+      <div class="scroll-x"><table id="demandTable"></table></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
         <h2 id="dayTitle">Dzień</h2>
         <div class="chips" id="dayChips"></div>
       </div>
@@ -701,8 +708,38 @@ function renderSchedule() {
   $('#dayChips').innerHTML = DAYS.map((_, d) =>
     `<button class="chip" aria-pressed="${d === selDay}" data-day="${d}">${DS[d]} ${shortDate(dates[d])}${cov.underByDay[d] ? '<span class="dot" title="braki obsady"></span>' : ''}</button>`).join('');
   renderBoard(selDay);
+  renderDemand();
   renderWeek(dates);
   renderNotes(vacant, cov);
+}
+
+function renderDemand() {
+  let lo = 24, hi = 0;
+  for (let d = 0; d < 7; d++) { const w = dayWindow(d); if (w) { lo = Math.min(lo, w.s); hi = Math.max(hi, w.e); } }
+  const hrs = []; for (let h = lo; h < hi; h++) hrs.push(h);
+  let body = '', totNeed = 0, totHave = 0;
+  for (const r of state.roles) {
+    let week = 0, maxDay = 0; const peak = {};
+    for (let d = 0; d < 7; d++) {
+      const need = demand(d, r); if (!need) continue;
+      let day = 0;
+      for (const h in need) { day += need[h]; peak[h] = Math.max(peak[h] || 0, need[h]); }
+      week += day; maxDay = Math.max(maxDay, day);
+    }
+    const have = state.employees.filter(e => e.roles.includes(r.id)).reduce((a, e) => a + (Number(e.maxWeek) || 0) / e.roles.length, 0);
+    totNeed += week; totHave += have;
+    const gap = Math.round(have - week);
+    body += `<tr><td><span class="swatch" style="background:${esc(r.color)};margin-right:6px"></span><strong>${esc(r.name)}</strong></td>
+      ${hrs.map(h => `<td class="n">${peak[h] ?? '·'}</td>`).join('')}
+      <td class="n">${maxDay}</td><td class="n">${week}</td><td class="n">${(week / 40).toLocaleString('pl-PL', { maximumFractionDigits: 1 })}</td>
+      <td class="n">${Math.round(have)}</td><td class="n"><span class="pill ${gap < 0 ? 'bad' : 'ok'}">${gap > 0 ? '+' : ''}${gap} h</span></td></tr>`;
+  }
+  const gap = Math.round(totHave - totNeed);
+  body += `<tr><td><strong>Razem</strong></td>${hrs.map(() => '<td></td>').join('')}<td></td><td class="n"><strong>${totNeed}</strong></td>
+    <td class="n"><strong>${(totNeed / 40).toLocaleString('pl-PL', { maximumFractionDigits: 1 })}</strong></td><td class="n"><strong>${Math.round(totHave)}</strong></td>
+    <td class="n"><span class="pill ${gap < 0 ? 'bad' : 'ok'}">${gap > 0 ? '+' : ''}${gap} h</span></td></tr>`;
+  $('#demandTable').innerHTML = `<thead><tr><th>Stanowisko</th>${hrs.map(h => `<th class="n">${h}</th>`).join('')}
+    <th class="n">h / dzień (maks.)</th><th class="n">h / tydz.</th><th class="n">Etaty</th><th class="n">Zespół h / tydz.</th><th class="n">Bilans</th></tr></thead><tbody>${body}</tbody>`;
 }
 
 function renderBoard(d) {
