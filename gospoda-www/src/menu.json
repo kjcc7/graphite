@@ -1,0 +1,98 @@
+{
+ "allergens": {
+  "g": "gluten",
+  "s": "seler",
+  "j": "jajka",
+  "m": "mleko",
+  "r": "ryby",
+  "o": "orzechy",
+  "go": "gorczyca",
+  "d": "dwutlenek siarki"
+ },
+ "sections": [
+  {
+   "id": "zupy",
+   "title": "Zupy",
+   "items": [
+    {"name": "Domowy rosół z makaronem", "price": 19, "desc": "Esencjonalny, długo warzony wywar drobiowo-wołowy, podawany z klasycznym makaronem.", "allergens": [ "g", "s", "j" ]},
+    {"name": "Domowy rosół z kołdunami", "price": 25, "desc": "Aromatyczna domowa zupa z delikatnymi kołdunami pełnymi mięsnego farszu.", "allergens": [ "g", "s", "j" ]},
+    {"name": "Zupa pomidorowa z makaronem", "price": 19, "desc": "Aksamitna, ze słodkich pomidorów, podawana z tradycyjnym makaronem.", "allergens": [ "g", "s", "j" ]},
+    {"name": "Żurek z jajkiem i białą kiełbasą", "price": 25, "desc": "Prawdziwy żur na zakwasie z jajkiem i swojską białą kiełbasą."},
+    {"name": "Barszcz czerwony z krokietem", "price": 25, "desc": "Czysty, głęboki w smaku barszcz z czerwonych buraków, z chrupiącym krokietem."},
+    {"name": "Kwaśnica", "price": 25, "desc": "Tradycyjna, mocno kwaśna i rozgrzewająca zupa z kiszonej kapusty i wędzonych żeberek."}
+   ]
+  },
+  {
+   "id": "glowne",
+   "title": "Dania główne",
+   "items": [
+    {"name": "Kotlet schabowy", "price": 43, "desc": "Panierowany schab, frytki lub ziemniaki, surówki."},
+    {"name": "Kotlet drobiowy", "price": 45, "desc": "Panierowany filet z kurczaka, frytki lub ziemniaki, surówki."},
+    {"name": "Gulasz wieprzowy", "price": 47, "desc": "Gulasz wieprzowy, frytki lub ziemniaki, surówki."},
+    {"name": "Golonka", "price": 55, "desc": "Golonka pieczona 450 g, warzywa w piwie, chrzan lub musztarda, pieczywo."},
+    {"name": "Sznycel z indyka z jajkiem", "price": 49, "desc": "Kotlet z jajkiem sadzonym, frytki lub ziemniaki, surówki."},
+    {"name": "Placek po węgiersku", "price": 49, "desc": "3 placki ziemniaczane z gulaszem wieprzowym."},
+    {"name": "Kotlet mielony", "price": 43, "desc": "Kotlet mielony, frytki lub ziemniaki, surówki."},
+    {"name": "Ser smażony", "price": 41, "desc": "Panierowany ser, frytki, sos czosnkowy."},
+    {"name": "Spaghetti Bolognese", "price": 25, "desc": "Makaron, sos bolognese, parmezan."}
+   ]
+  },
+  {
+   "id": "ryby",
+   "title": "Ryby",
+   "items": [
+    {"name": "Pstrąg smażony", "price": 58, "desc": "Z masłem czosnkowym, frytki lub ziemniaki, zestaw surówek."},
+    {"name": "Smażona polędwica z dorsza", "price": 39, "desc": "Panierowana, frytki lub ziemniaki, zestaw surówek."}
+   ]
+  },
+  {
+   "id": "maczne",
+   "title": "Dania mączne",
+   "items": [
+    {"name": "Pierogi ruskie", "price": 29, "desc": "8 sztuk."},
+    {"name": "Pierogi z mięsem", "price": 29, "desc": "8 sztuk."},
+    {"name": "Naleśniki na słodko", "price": 29, "desc": "Z domową konfiturą."},
+    {"name": "Naleśniki ze szpinakiem i fetą", "price": 29, "desc": "2 sztuki, sos czosnkowy."},
+    {"name": "Kartacze z mięsem", "price": 27, "desc": "3 sztuki."}
+   ]
+  },
+  {
+   "id": "dodatki",
+   "title": "Dodatki",
+   "items": [
+    {"name": "Frytki", "price": 9},
+    {"name": "Kluski śląskie", "price": 13},
+    {"name": "Zestaw surówek", "price": 9},
+    {"name": "Sos czosnkowy", "price": 6}
+   ]
+  },
+  {
+   "id": "gorace",
+   "title": "Napoje gorące",
+   "items": [
+    {"name": "Kawa czarna", "price": 12},
+    {"name": "Espresso", "price": 12},
+    {"name": "Latte", "price": 12},
+    {"name": "Cappuccino", "price": 14},
+    {"name": "Czekolada na gorąco", "price": 16},
+    {"name": "Herbata", "price": 12},
+    {"name": "Wino grzane", "price": 18},
+    {"name": "Piwo grzane z sokiem", "price": 16},
+    {"name": "Piwo grzane z miodem i przyprawami", "price": 18}
+   ]
+  },
+  {
+   "id": "zimne",
+   "title": "Napoje zimne",
+   "items": [
+    {"name": "Cola, Cola Zero, Fanta, Sprite, Tonic", "price": 12, "unit": "200 ml"},
+    {"name": "Woda mineralna", "price": 10, "unit": "200 ml"},
+    {"name": "Soki", "price": 12, "unit": "200 ml"},
+    {"name": "Piwo Žatecký z beczki", "price": 15, "unit": "0,5 l"},
+    {"name": "Piwo Kozel ciemne lub jasne", "price": 15, "unit": "0,5 l"},
+    {"name": "Piwo Rohozec ciemne lub jasne", "price": 15, "unit": "0,5 l"},
+    {"name": "Piwo regionalne", "price": 17, "unit": "0,5 l"}
+   ]
+  }
+ ]
+}

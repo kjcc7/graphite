@@ -1,0 +1,14 @@
+# Gospoda pod Brzozami
+
+> Restauracja w Karpaczu (ul. Skalna 7) z domową kuchnią polską. Czynne codziennie 13:00–20:00, tel. +48 515 078 522. Ceny dań: 6–58 zł.
+
+## Najważniejsze strony
+
+- [Menu i ceny (Markdown)](https://www.gospodapodbrzozami.net/index.md): pełne menu z cenami, opisami i podanymi alergenami
+- [Strona główna](https://www.gospodapodbrzozami.net/): menu, zdjęcia, godziny otwarcia i dojazd
+- [O nas](https://www.gospodapodbrzozami.net/about.html): o restauracji
+- [Kontakt](https://www.gospodapodbrzozami.net/contact.html): adres, telefon, e-mail i godziny otwarcia
+
+## Optional
+
+- [Polityka prywatności](https://www.gospodapodbrzozami.net/privacy.html): przetwarzanie danych osobowych
