@@ -1,0 +1,24 @@
+---
+import { instructor as i } from '@/config/instructor';
+import { levels } from '@/data/levels';
+import { phoneHref } from '@/lib/site';
+import Fill from './Fill.astro';
+---
+<footer class="on-dark bg-night pt-14 pb-28 text-ice md:pb-14">
+  <div class="wrap grid gap-10 sm:grid-cols-2 lg:grid-cols-[2fr_1.4fr_1fr]">
+    <div>
+      <p class="text-[1.25rem] font-bold text-white"><Fill value={i.name} /></p>
+      <p class="mt-2 max-w-[40ch]">{i.pzn.title}, legitymacja nr <Fill value={i.pzn.licenceNumber} />. Lekcje narciarstwa: Karpacz, inne ośrodki w Polsce i Austria.</p>
+    </div>
+    <nav aria-label="Poziomy nauki">
+      <p class="font-semibold text-white">Nauka</p>
+      <ul class="mt-1">{levels.map((l) => <li><a class="inline-block py-1.5 hover:underline" href={`/nauka/${l.slug}/`}>{l.name}</a></li>)}</ul>
+    </nav>
+    <div>
+      <p class="font-semibold text-white">Kontakt</p>
+      <p class="mt-1"><a class="inline-block py-1.5 hover:underline" href={phoneHref}><Fill value={i.contact.phoneDisplay} /></a></p>
+      <p><a class="inline-block py-1.5 hover:underline" href="/#rezerwacja">Formularz rezerwacji</a></p>
+      <p><a class="inline-block py-1.5 hover:underline" href="/polityka-prywatnosci/">Polityka prywatności</a></p>
+    </div>
+  </div>
+</footer>

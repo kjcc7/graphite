@@ -1,0 +1,108 @@
+---
+import { levels } from '@/data/levels';
+import { instructor } from '@/config/instructor';
+---
+<section id="nauka" class="band" aria-labelledby="levels-title">
+  <div class="wrap">
+    <h2 id="levels-title">Ścieżka nauki: znajdź swój poziom</h2>
+    <p class="lead">Każdy etap ma jasny warunek przejścia dalej. Nie wiesz, gdzie jesteś? Wystarczy jeden wspólny zjazd.</p>
+    <level-tabs class="mt-10 grid gap-6 lg:grid-cols-[20rem_1fr] lg:gap-10">
+      <div class="tabs hidden gap-2" role="tablist" aria-label="Poziomy nauki" aria-orientation="vertical">
+        {levels.map((l, n) => (
+          <button type="button" role="tab" id={`tab-${l.slug}`} aria-controls={`panel-${l.slug}`} aria-selected={n === 0 ? 'true' : 'false'} tabindex={n === 0 ? 0 : -1}>
+            <strong>{l.name}</strong><span>{l.short}</span>
+          </button>
+        ))}
+      </div>
+      <div class="grid gap-6">
+        {levels.map((l) => (
+          <div id={`panel-${l.slug}`} data-panel class="rounded-2xl bg-white p-6 shadow-[0_1px_0_var(--color-line)] sm:p-9">
+            <h3 class="text-[1.6rem]!">{l.name}</h3>
+            <p class="mt-3 max-w-[60ch] text-[1.0625rem]">{l.lead}</p>
+            <ul class="mt-7 grid gap-6 md:grid-cols-3">
+              {l.goals.map((g) => (
+                <li class="border-t-2 border-glacier pt-3"><strong class="block leading-snug">{g.title}</strong><span class="mt-1.5 block text-[1rem] leading-normal text-graphite">{g.text}</span></li>
+              ))}
+            </ul>
+            <dl class="mt-7 grid gap-x-5 gap-y-1 sm:grid-cols-[8.5rem_1fr] sm:gap-y-3">
+              <dt class="font-semibold">Gdzie na Kopie</dt><dd class="mb-2 sm:mb-0">{l.runs}</dd>
+              <dt class="font-semibold">Kiedy dalej</dt><dd>{l.ready}</dd>
+            </dl>
+            <p class="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
+              <a class="btn btn-main" href="#rezerwacja" data-level={l.slug}>Zapytaj o termin</a>
+              <a class="link" href={`/nauka/${l.slug}/`}>Jak wygląda lekcja<span class="sr-only">: {l.name}</span></a>
+            </p>
+          </div>
+        ))}
+      </div>
+    </level-tabs>
+
+    {(instructor.video.url || !instructor.published) && (
+      <aside class="mt-10 flex flex-col gap-4 rounded-2xl bg-ice p-6 sm:flex-row sm:items-center sm:gap-6 sm:p-8" aria-label="Wideo">
+        <svg class="h-14 w-14 shrink-0" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="28" fill="#13253b" /><path d="M23 18v20l16-10z" fill="#f2b36b" /></svg>
+        <div>
+          <h3>{instructor.video.title}</h3>
+          {instructor.video.url
+            ? <a class="link mt-1 inline-block" href={instructor.video.url} rel="noopener" target="_blank">Obejrzyj film (nowa karta)</a>
+            : <p class="mt-1"><mark class="todo">[LINK DO FILMU]</mark> {instructor.video.framing}</p>}
+        </div>
+      </aside>
+    )}
+  </div>
+</section>
+<style>
+  /* Bez JavaScriptu widać wszystkie poziomy jeden pod drugim. */
+  level-tabs:not(:defined) { grid-template-columns: 1fr; }
+  level-tabs:defined .tabs { display: grid; align-content: start; }
+  [role='tab'] {
+    display: block; width: 100%; padding: 0.9rem 1.1rem; text-align: left; border-radius: 0.75rem;
+    border: 1px solid var(--color-line); line-height: 1.35; cursor: pointer;
+  }
+  [role='tab'] strong { display: block; }
+  [role='tab'] span { display: block; margin-top: 0.15rem; font-size: 0.95rem; color: var(--color-graphite); }
+  [role='tab']:hover { border-color: var(--color-lake); }
+  [role='tab'][aria-selected='true'] { background: var(--color-navy); border-color: var(--color-navy); color: #fff; }
+  [role='tab'][aria-selected='true'] span { color: var(--color-ice); }
+  @media (max-width: 1023px) {
+    level-tabs:defined .tabs { grid-template-columns: 1fr 1fr; align-items: stretch; }
+    [role='tab'] { padding: 0.75rem 0.85rem; }
+    [role='tab'] span { display: none; }
+  }
+</style>
+<script>
+  class LevelTabs extends HTMLElement {
+    connectedCallback() {
+      const tabs = [...this.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+      const panels = [...this.querySelectorAll<HTMLElement>('[data-panel]')];
+      const select = (index: number, focus = false) => {
+        tabs.forEach((tab, n) => {
+          tab.setAttribute('aria-selected', String(n === index));
+          tab.tabIndex = n === index ? 0 : -1;
+          panels[n]!.hidden = n !== index;
+        });
+        if (focus) tabs[index]!.focus();
+      };
+      panels.forEach((panel, n) => {
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-labelledby', tabs[n]!.id);
+        panel.tabIndex = 0;
+      });
+      tabs.forEach((tab, n) => {
+        tab.addEventListener('click', () => select(n));
+        tab.addEventListener('keydown', (event) => {
+          const last = tabs.length - 1;
+          const target = {
+            ArrowDown: n === last ? 0 : n + 1, ArrowRight: n === last ? 0 : n + 1,
+            ArrowUp: n === 0 ? last : n - 1, ArrowLeft: n === 0 ? last : n - 1,
+            Home: 0, End: last,
+          }[event.key];
+          if (target === undefined) return;
+          event.preventDefault();
+          select(target, true);
+        });
+      });
+      select(0);
+    }
+  }
+  customElements.define('level-tabs', LevelTabs);
+</script>

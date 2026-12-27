@@ -1,0 +1,108 @@
+---
+/** Karkonosze o poranku: Śnieżka z obserwatorium, Kopa z koleją i ślad skrętów. Światło pada z prawej. */
+const tree = (x: number, y: number, h: number) => {
+  const tiers = 5;
+  const w = h * 0.23;
+  let left = `M${x} ${y - h}`;
+  let light = `M${x} ${y - h}`;
+  const right: string[] = [];
+  for (let t = 1; t <= tiers; t++) {
+    const ty = y - h + (h * 0.94 * t) / tiers;
+    const tw = (w * t) / tiers + h * 0.02;
+    left += `L${(x - tw).toFixed(1)} ${ty.toFixed(1)}L${(x - tw * 0.45).toFixed(1)} ${(ty - h * 0.025).toFixed(1)}`;
+    light += `L${(x + tw).toFixed(1)} ${ty.toFixed(1)}Q${(x + tw * 0.4).toFixed(1)} ${(ty - h * 0.06).toFixed(1)} ${(x + tw * 0.12).toFixed(1)} ${(ty - h * 0.03).toFixed(1)}`;
+    right.unshift(`L${(x + tw * 0.45).toFixed(1)} ${(ty - h * 0.025).toFixed(1)}L${(x + tw).toFixed(1)} ${ty.toFixed(1)}`);
+  }
+  return { body: `${left}${right.join('')}Z`, light: `${light}Z`, x, y, h };
+};
+
+/** Pas lasu z poszarpaną górną krawędzią. */
+const forest = (y: (x: number) => number, from: number, to: number, step: number, height: number) => {
+  let d = `M${from} 900`;
+  let n = 0;
+  for (let x = from; x <= to; x += step) {
+    const h = height * (0.65 + 0.35 * Math.abs(Math.sin(n++ * 2.3)));
+    d += `L${x} ${y(x).toFixed(1)}L${x + step / 2} ${(y(x) - h).toFixed(1)}`;
+  }
+  return `${d}L${to + step} 900Z`;
+};
+
+const back = forest((x) => 640 - 34 * Math.sin(x / 300) - x * 0.02, 0, 1600, 15, 26);
+const front = forest((x) => 712 - 26 * Math.sin(x / 210 + 1) - x * 0.025, 0, 1600, 21, 44);
+
+const trees = [
+  [40, 800, 230], [128, 828, 170], [205, 806, 120], [290, 830, 92],
+  [1420, 778, 130], [1492, 800, 200], [1572, 830, 270],
+].map(([x, y, h]) => tree(x!, y!, h!));
+
+const pylons = [[1236, 612], [1292, 562], [1346, 514], [1398, 470]];
+---
+<svg class="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="slope" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#cfe3ef" /><stop offset="1" stop-color="#ffffff" />
+    </linearGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7fafc" stop-opacity="0" /><stop offset="1" stop-color="#f7fafc" />
+    </linearGradient>
+  </defs>
+
+  <path d="M0 566C150 528 260 540 400 520c170-26 280 14 430-6 200-28 470-50 770-10v396H0Z" fill="#a9c8da" />
+
+  <!-- Śnieżka -->
+  <path d="M640 640C790 590 880 470 958 366c18-24 34-34 52-37h52c22 6 38 24 58 48 76 92 180 200 330 263v260H640Z" fill="#fdf3e8" />
+  <path d="M640 640C790 590 880 470 958 366c18-24 34-34 52-37h20c-12 34 20 60 2 96-22 44 14 74-14 118-24 38 6 62-10 97H640Z" fill="#8db3ca" />
+  <path d="M1080 372c16 40 6 66 34 98 24 28 18 58 52 92M1052 410c14 34 2 52 24 88" fill="none" stroke="#c9d8e0" stroke-width="7" stroke-linecap="round" />
+  <!-- Obserwatorium na szczycie -->
+  <g fill="#dcecf5">
+    <path d="M1004 330h50v-9h-50z" />
+    <ellipse cx="1016" cy="315" rx="21" ry="6.5" /><path d="M1008 315h16v14h-16z" />
+    <ellipse cx="1042" cy="306" rx="17" ry="5.5" /><path d="M1036 306h12v22h-12z" />
+    <ellipse cx="1026" cy="295" rx="12" ry="4.5" /><path d="M1022 295h8v24h-8z" />
+  </g>
+  <path d="M1016 309a21 6 0 0 1 21 6M1042 301a17 5 0 0 1 17 5M1026 291a12 4 0 0 1 12 4" fill="none" stroke="#f2b36b" stroke-width="2.5" />
+
+  <!-- Kopa, trasa i kolej -->
+  <path d="M1060 700c130-70 220-210 330-252 70-26 140-22 210 0v452h-540Z" fill="#eef5f9" />
+  <path d="M1060 700c130-70 220-210 330-252-20 60-70 90-84 140-12 44-50 70-60 112Z" fill="#a6c6d8" />
+  <path d={back} fill="#5b86a0" />
+  <path d="M1440 474c-22 44 22 62-8 100-30 36 14 62-22 116h84c10-50-18-74 6-112 26-42-26-62-14-104Z" fill="#fdf6ee" />
+  <path d="M1190 652 1424 446" stroke="#1d3550" stroke-width="2" />
+  {pylons.map(([x, y]) => <path d={`M${x} ${y! - 4}v30M${x! - 7} ${y! - 1}h14`} stroke="#1d3550" stroke-width="3" />)}
+  {[[1262, 589], [1319, 539], [1372, 492]].map(([x, y]) => <path d={`M${x} ${y}v9m-6 0h12v5h-12z`} stroke="#1d3550" stroke-width="2.5" fill="#1d3550" />)}
+  <path d="M1412 448h34v-15l-17-9-17 9z" fill="#1d3550" /><path d="M1429 424l19 10v3h-19z" fill="#f2b36b" />
+
+  <path d={front} fill="#2b506b" />
+
+  <!-- Stok na pierwszym planie -->
+  <path d="M0 742c260-52 520-22 800-34 300-14 540-64 800-36v228H0Z" fill="url(#slope)" />
+  <path d="M0 800c300-40 520 10 760 0 180-8 240-40 420-46-200 40-260 146-520 146H0Z" fill="#b9d5e5" opacity=".55" />
+  <!-- Ślad skrętów -->
+  <g fill="none" stroke="#7fabc4" stroke-linecap="round">
+    <path d="M1344 672c-70 4-92 14-60 24 44 13 40 24-46 30-100 7-150 18-108 34 58 22 40 40-66 38" stroke-width="3" />
+    <path d="M1352 675c-66 4-84 12-54 22 48 15 40 29-48 36-94 7-138 16-100 30 66 26 40 50-80 44" stroke-width="4" />
+  </g>
+  <!-- Narciarz -->
+  <g transform="translate(1040 796) scale(1.15)">
+    <path d="M-46 14C-20 8 20 14 62 6l-20 10-80 4z" fill="#8db3ca" />
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-46 4c-6-2-8-5-8-8M-46 4 34 11M-40-6c-6-2-8-5-8-8M-40-6 38 1" stroke="#a3470f" stroke-width="4" />
+      <path d="M0-4-14-22 8-38" stroke="#13253b" stroke-width="11" />
+      <path d="M8 4-4-18 14-36" stroke="#1f3b57" stroke-width="11" />
+      <path d="M10-40-6-64" stroke="#f2b36b" stroke-width="18" />
+      <path d="M-4-64-26-50-32-40" stroke="#dc9445" stroke-width="7" />
+      <path d="M0-62-10-44-24-36" stroke="#f2b36b" stroke-width="7" />
+      <path d="M-32-40 22-20M-24-36 30-10" stroke="#13253b" stroke-width="2" />
+    </g>
+    <circle cx="-15" cy="-79" r="9.5" fill="#13253b" /><path d="M-25-80h11v5h-10z" fill="#f2b36b" />
+  </g>
+
+  {trees.map((t) => (
+    <g>
+      <path d={`M${t.x} ${t.y - 4}q${-t.h * 0.5} 6 ${-t.h * 0.75} 22q${t.h * 0.4} 0 ${t.h * 0.8}-14z`} fill="#8db3ca" opacity=".6" />
+      <path d={`M${t.x - t.h * 0.02} ${t.y - t.h * 0.08}h${t.h * 0.04}v${t.h * 0.09}h${-t.h * 0.04}z`} fill="#0c1928" />
+      <path d={t.body} fill="#17334a" /><path d={t.light} fill="#eef5f9" />
+    </g>
+  ))}
+  <path d="M0 830h1600v70H0z" fill="url(#fade)" />
+</svg>

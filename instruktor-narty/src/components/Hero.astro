@@ -1,0 +1,39 @@
+---
+import { trust } from '@/data/content';
+import HeroScene from './HeroScene.astro';
+---
+<section class="hero on-dark relative isolate overflow-hidden text-white" aria-labelledby="hero-title">
+  <HeroScene />
+  <div class="wrap pt-12 sm:pt-16 lg:pt-20">
+    <h1 id="hero-title" class="max-w-[19ch]">Instruktor SITN&nbsp;PZN na&nbsp;Kopie w&nbsp;Karpaczu. 25&nbsp;lat szkoły austriackiej i&nbsp;polskiej.</h1>
+    <p class="mt-5 max-w-[50ch] text-[1.125rem] leading-normal">
+      Uczę dzieci i dorosłych, od pierwszego kroku na nartach po jazdę sportową. Pomogę też ze sprzętem i dojazdem na stok.
+    </p>
+    <div class="mt-7 flex flex-wrap gap-3">
+      <a class="btn btn-main" href="#rezerwacja">Zarezerwuj termin</a>
+      <a class="btn btn-line bg-navy/85 hover:bg-navy!" href="#nauka">Zobacz pełny zakres</a>
+    </div>
+  </div>
+</section>
+<div class="wrap relative">
+  <ul class="grid grid-cols-2 gap-x-6 gap-y-5 border-b border-line pt-6 pb-10 md:grid-cols-5" aria-label="Najważniejsze informacje">
+    {trust.map((t) => (
+      <li class="last:col-span-2 md:last:col-span-1">
+        <strong class="block text-[1.2rem] leading-tight [font-stretch:112%]">{t.value}</strong>
+        <span class="mt-1 block text-[0.95rem] leading-snug text-graphite">{t.label}</span>
+      </li>
+    ))}
+  </ul>
+</div>
+<style>
+  .hero {
+    min-height: min(86svh, 820px);
+    background: linear-gradient(#13253b 0%, #1f4766 34%, #6fa6c4 60%, #f6d9b8 80%);
+  }
+  h1 { font-size: clamp(2.05rem, 1.35rem + 3vw, 3.6rem); }
+  .hero :global(.scene) { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+  @media (max-width: 767px) {
+    .hero { min-height: 840px; background: linear-gradient(#13253b 0%, #1a3b57 48%, #6fa6c4 66%, #f6d9b8 80%); }
+    .hero :global(.scene) { inset: auto auto 0 50%; width: 720px; height: 405px; transform: translateX(-66%); }
+  }
+</style>

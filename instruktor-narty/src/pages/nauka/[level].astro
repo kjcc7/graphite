@@ -1,0 +1,62 @@
+---
+import Photo from '@/components/Photo.astro';
+import { levels, type Level } from '@/data/levels';
+import Base from '@/layouts/Base.astro';
+import { levelSchema } from '@/lib/schema';
+
+export function getStaticPaths() {
+  return levels.map((level) => ({ params: { level: level.slug }, props: { level } }));
+}
+const { level } = Astro.props as { level: Level };
+const next = levels[levels.indexOf(level) + 1];
+---
+<Base title={level.metaTitle} description={level.metaDescription} schema={levelSchema(level)}>
+  <section class="on-dark bg-navy py-14 text-white sm:py-20">
+    <div class="wrap">
+      <nav aria-label="Okruszki"><a class="inline-block py-2 text-ice underline underline-offset-4" href="/#nauka">Wszystkie poziomy</a></nav>
+      <h1 class="mt-3 max-w-[20ch] text-[clamp(2.05rem,1.35rem+3vw,3.4rem)]">{level.name}</h1>
+      <p class="lead text-[1.2rem]!">{level.lead}</p>
+      <a class="btn btn-main mt-8" href={`/?poziom=${level.slug}#rezerwacja`}>Zarezerwuj termin</a>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="goals">
+    <div class="wrap">
+      <h2 id="goals">Nad czym pracujemy</h2>
+      <ul class="mt-8 grid gap-8 md:grid-cols-3">
+        {level.goals.map((g) => <li class="border-t-2 border-glacier pt-4"><h3>{g.title}</h3><p class="mt-2 text-graphite">{g.text}</p></li>)}
+      </ul>
+    </div>
+  </section>
+
+  <section class="band bg-ice" aria-labelledby="lesson">
+    <div class="wrap grid items-start gap-10 lg:grid-cols-2 lg:gap-16">
+      <div>
+        <h2 id="lesson">Jak wygląda lekcja</h2>
+        <ol class="mt-7 grid gap-5">
+          {level.lesson.map((step, n) => (
+            <li class="grid grid-cols-[2.5rem_1fr] gap-4">
+              <span class="grid h-10 w-10 place-items-center rounded-full bg-navy font-bold text-white" aria-hidden="true">{n + 1}</span>
+              <span class="pt-1.5">{step}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <Photo photo={level.slug} />
+    </div>
+  </section>
+
+  <section class="band" aria-label="Trasy, sprzęt i dalszy krok">
+    <div class="wrap">
+      <dl class="grid gap-8 md:grid-cols-3">
+        <div><dt class="text-[1.25rem] font-bold">Gdzie na Kopie</dt><dd class="mt-2 text-graphite">{level.runs}</dd></div>
+        <div><dt class="text-[1.25rem] font-bold">Jaki sprzęt</dt><dd class="mt-2 text-graphite">{level.gear} Mogę skoordynować jego dobór i wypożyczenie.</dd></div>
+        <div><dt class="text-[1.25rem] font-bold">Po czym poznasz postęp</dt><dd class="mt-2 text-graphite">{level.ready}</dd></div>
+      </dl>
+      <p class="mt-12 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <a class="btn btn-main" href={`/?poziom=${level.slug}#rezerwacja`}>Zapytaj o termin</a>
+        {next && <a class="link" href={`/nauka/${next.slug}/`}>Następny etap: {next.name}</a>}
+      </p>
+    </div>
+  </section>
+</Base>

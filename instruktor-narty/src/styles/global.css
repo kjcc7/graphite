@@ -1,0 +1,66 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'Archivo';
+  src: url('/fonts/archivo-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-stretch: 100% 115%;
+  font-display: swap;
+  unicode-range: U+20-7E, U+A0-FF, U+2013-2026, U+2212;
+}
+@font-face {
+  font-family: 'Archivo';
+  src: url('/fonts/archivo-pl.woff2') format('woff2');
+  font-weight: 400 700;
+  font-stretch: 100% 115%;
+  font-display: swap;
+  unicode-range: U+104-107, U+118-119, U+141-144, U+15A-15B, U+179-17C;
+}
+
+@theme {
+  --font-sans: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
+  --color-snow: #f7fafc;
+  --color-ice: #dcecf5;
+  --color-glacier: #8cc4e0;
+  --color-lake: #1f6187;
+  --color-navy: #13253b;
+  --color-night: #0c1928;
+  --color-graphite: #42505f;
+  --color-line: #c5d6e1;
+  --color-honey: #f2b36b;
+  --color-ember: #a3470f;
+}
+
+@layer base {
+  html { scroll-behavior: smooth; scroll-padding-top: 5.5rem; color-scheme: light; }
+  body { @apply bg-snow text-navy font-sans text-[17px] leading-[1.6] antialiased; }
+  h1, h2, h3 { @apply font-bold text-balance; font-stretch: 112%; line-height: 1.12; letter-spacing: -0.012em; }
+  h2 { font-size: clamp(1.75rem, 1.3rem + 1.8vw, 2.75rem); }
+  h3 { font-size: 1.25rem; }
+  p, li, dd { text-wrap: pretty; }
+  :focus-visible { outline: 3px solid var(--color-lake); outline-offset: 3px; border-radius: 4px; }
+  .on-dark :focus-visible { outline-color: var(--color-honey); }
+  /* „hidden” ma wygrywać z klasami ustawiającymi display. */
+  [hidden] { display: none !important; }
+}
+
+@layer components {
+  .wrap { @apply mx-auto w-full max-w-[1200px] px-5 sm:px-8; }
+  .band { padding-block: clamp(4rem, 3rem + 4vw, 7rem); }
+  .lead { @apply mt-4 max-w-[62ch] text-[1.125rem] text-graphite; }
+  .on-dark .lead { @apply text-ice; }
+  .btn { @apply inline-flex min-h-12 items-center justify-center rounded-lg px-6 py-3 text-center font-semibold transition-colors; }
+  .btn-main { @apply bg-honey text-night hover:bg-[#ffc98a]; }
+  .btn-line { @apply border border-current hover:bg-white/15; }
+  .link { @apply font-semibold text-lake underline decoration-glacier decoration-2 underline-offset-4 hover:decoration-lake; }
+  .todo { @apply rounded-sm bg-honey/35 px-1 font-semibold text-inherit outline-1 outline-dashed outline-ember/60; }
+  .on-dark .todo { @apply bg-honey/20 outline-honey/70; }
+  .field { @apply mt-1.5 block min-h-12 w-full rounded-lg border border-[#7b90a1] bg-white px-3.5 py-2.5 text-base text-navy; }
+  .field[aria-invalid='true'] { @apply border-2 border-[#b3261e]; }
+  .field-error { @apply mt-1.5 text-[0.95rem] font-semibold text-[#b3261e]; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

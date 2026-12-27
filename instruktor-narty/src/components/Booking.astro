@@ -1,0 +1,230 @@
+---
+import { instructor as i } from '@/config/instructor';
+import { levels } from '@/data/levels';
+import { formEndpoint, isTodo, phoneHref, whatsappHref } from '@/lib/site';
+import Fill from './Fill.astro';
+
+const hasWhatsapp = !isTodo(i.contact.whatsapp);
+---
+<section id="rezerwacja" class="band bg-navy" aria-labelledby="booking-title">
+  <div class="wrap grid gap-10 lg:grid-cols-[4fr_8fr] lg:gap-16">
+    <div class="on-dark text-white">
+      <h2 id="booking-title">Zarezerwuj termin</h2>
+      <p class="lead">Napisz, kto jedzie i kiedy. Odpowiem z propozycją godziny, trasy i ceny. Wysłanie formularza do niczego nie zobowiązuje.</p>
+      <dl class="mt-8 grid gap-4">
+        <div><dt class="text-ice">Telefon</dt><dd class="text-[1.25rem] font-semibold"><a class="underline-offset-4 hover:underline" href={phoneHref}><Fill value={i.contact.phoneDisplay} /></a></dd></div>
+        <div><dt class="text-ice">E-mail</dt><dd class="font-semibold">{isTodo(i.contact.email) ? <Fill value={i.contact.email} /> : <a class="underline-offset-4 hover:underline" href={`mailto:${i.contact.email}`}>{i.contact.email}</a>}</dd></div>
+        <div><dt class="text-ice">Odpowiadam</dt><dd class="font-semibold"><Fill value={i.contact.replyTime} /></dd></div>
+      </dl>
+      {hasWhatsapp && <a class="btn btn-line mt-6" href={whatsappHref}>Napisz na WhatsApp</a>}
+    </div>
+
+    <div class="rounded-2xl bg-snow p-5 sm:p-9">
+      <form id="booking" method="post" action={formEndpoint || undefined} data-endpoint={formEndpoint}>
+        <p class="mb-5 text-graphite">Pola z gwiazdką są wymagane.</p>
+        <div class="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+          <div>
+            <label class="font-semibold" for="f-name">Imię *</label>
+            <input class="field" id="f-name" name="imie" autocomplete="given-name" required maxlength="80" data-error="Podaj imię." />
+          </div>
+          <div>
+            <label class="font-semibold" for="f-contact">Telefon lub e-mail *</label>
+            <input class="field" id="f-contact" name="kontakt" required maxlength="120" data-error="Podaj numer telefonu (min. 9 cyfr) lub poprawny adres e-mail." />
+          </div>
+          <div>
+            <label class="font-semibold" for="f-date">Preferowany termin *</label>
+            <input class="field" id="f-date" name="termin" type="date" required data-error="Wybierz dzisiejszą lub późniejszą datę." />
+          </div>
+          <div>
+            <label class="font-semibold" for="f-time">Pora dnia</label>
+            <select class="field" id="f-time" name="pora">
+              <option>Dowolna</option><option>Rano</option><option>Około południa</option><option>Po południu</option>
+            </select>
+          </div>
+          <div>
+            <label class="font-semibold" for="f-place">Lokalizacja *</label>
+            <select class="field" id="f-place" name="lokalizacja" required>
+              <option>Karpacz, Kopa</option><option>Inny ośrodek</option><option>Austria</option>
+            </select>
+          </div>
+          <div>
+            <label class="font-semibold" for="f-level">Poziom *</label>
+            <select class="field" id="f-level" name="poziom" required data-error="Wybierz poziom. Jeśli nie wiesz, wybierz „Nie wiem”.">
+              <option value="">Wybierz</option>
+              {levels.map((l) => <option value={l.name} data-slug={l.slug}>{l.name}</option>)}
+              <option>Różne poziomy w grupie</option><option>Nie wiem</option>
+            </select>
+          </div>
+          <div>
+            <label class="font-semibold" for="f-count">Liczba osób *</label>
+            <input class="field" id="f-count" name="liczba_osob" type="number" inputmode="numeric" min="1" max="20" value="1" required data-error="Podaj liczbę osób od 1 do 20." />
+          </div>
+          <div>
+            <label class="font-semibold" for="f-age">Wiek uczestników *</label>
+            <input class="field" id="f-age" name="wiek" required maxlength="120" placeholder="np. 6, 9 i 38 lat" data-error="Podaj wiek uczestników, np. 6, 9 i 38 lat." />
+          </div>
+        </div>
+        <fieldset class="mt-6 grid gap-3">
+          <legend class="mb-2 font-semibold">W czym jeszcze pomóc?</legend>
+          <label class="check"><input type="checkbox" name="sprzet" value="tak" />Potrzebuję pomocy ze sprzętem najwyższej klasy</label>
+          <label class="check"><input type="checkbox" name="dojazd" value="tak" />Potrzebuję organizacji dojazdu na stok</label>
+        </fieldset>
+        <div class="mt-6">
+          <label class="font-semibold" for="f-note">Notatka</label>
+          <textarea class="field" id="f-note" name="notatka" rows="4" maxlength="1500" aria-describedby="f-note-hint"></textarea>
+          <p id="f-note-hint" class="mt-1.5 text-[0.95rem] text-graphite">Np. wzrost, waga i rozmiar buta, miejsce noclegu albo cel nauki.</p>
+        </div>
+        <div class="hidden" aria-hidden="true"><label>Zostaw puste <input name="_gotcha" tabindex="-1" autocomplete="off" /></label></div>
+        <p class="mt-5 text-[0.95rem] text-graphite">Dane wykorzystam tylko do odpowiedzi na zapytanie. Szczegóły: <a class="link" href="/polityka-prywatnosci/">polityka prywatności</a>.</p>
+        <p id="form-error" class="mt-5 rounded-lg border-2 border-[#b3261e] bg-white p-4 font-semibold text-[#8c1d18]" role="alert" hidden></p>
+        <button class="btn btn-main mt-5 w-full sm:w-auto" type="submit">Wyślij zapytanie</button>
+      </form>
+
+      <div id="booking-done" tabindex="-1" hidden>
+        <svg class="h-14 w-14" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="28" fill="#1f6187" /><path d="m16 29 8 8 16-18" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        <h3 class="mt-5 text-[1.6rem]!" data-title></h3>
+        <p class="mt-2" data-text></p>
+        <dl class="mt-6 grid gap-x-5 gap-y-1 border-t border-line pt-5 sm:grid-cols-[11rem_1fr] sm:gap-y-2" data-summary></dl>
+        <button class="btn btn-line mt-7" type="button" data-again>Wyślij kolejne zapytanie</button>
+      </div>
+    </div>
+  </div>
+</section>
+<style>
+  .check { display: grid; grid-template-columns: 1.5rem 1fr; gap: 0.75rem; align-items: center; min-height: 2.75rem; cursor: pointer; }
+  .check input { width: 1.5rem; height: 1.5rem; accent-color: var(--color-lake); }
+</style>
+<script>
+  type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+  const form = document.querySelector<HTMLFormElement>('#booking')!;
+  const done = document.querySelector<HTMLElement>('#booking-done')!;
+  const formError = document.querySelector<HTMLElement>('#form-error')!;
+  const button = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
+  const date = form.querySelector<HTMLInputElement>('#f-date')!;
+  const level = form.querySelector<HTMLSelectElement>('#f-level')!;
+  const fields = [...form.querySelectorAll<Field>('.field')];
+  const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+  form.noValidate = true;
+
+  const today = () => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  };
+  date.min = today();
+
+  const isValid = (field: Field) => {
+    const value = field.value.trim();
+    if (field.required && !value) return false;
+    if (field.name === 'kontakt') {
+      const digits = value.replace(/\D/g, '').length;
+      return EMAIL.test(value) || (/^[+\d\s()-]+$/.test(value) && digits >= 9 && digits <= 15);
+    }
+    if (field === date) return field.checkValidity() && value >= today();
+    return field.checkValidity();
+  };
+
+  const showState = (field: Field) => {
+    const valid = isValid(field);
+    const id = `${field.id}-error`;
+    document.getElementById(id)?.remove();
+    if (valid) {
+      field.removeAttribute('aria-invalid');
+      if (field.dataset.error) field.removeAttribute('aria-describedby');
+    } else {
+      const message = document.createElement('p');
+      message.id = id;
+      message.className = 'field-error';
+      message.textContent = field.dataset.error ?? 'Sprawdź to pole.';
+      field.after(message);
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', id);
+    }
+    return valid;
+  };
+
+  // Błędy pojawiają się przy wysyłaniu, a znikają w trakcie pisania. Zmiana dopiero po wyjściu
+  // z pola przesuwałaby formularz w chwili kliknięcia i gubiła to kliknięcie.
+  for (const field of fields) {
+    field.addEventListener('input', () => {
+      if (field.hasAttribute('aria-invalid') && isValid(field)) showState(field);
+    });
+  }
+
+  const setLevel = (slug: string | null | undefined) => {
+    const option = [...level.options].find((o) => o.dataset.slug === slug);
+    if (option) { level.value = option.value; showState(level); }
+  };
+  setLevel(new URLSearchParams(location.search).get('poziom'));
+  document.querySelectorAll<HTMLElement>('[data-level]').forEach((link) =>
+    link.addEventListener('click', () => setLevel(link.dataset.level)));
+
+  const showDone = (sent: boolean) => {
+    done.querySelector('[data-title]')!.textContent = sent ? 'Dziękuję, zapytanie dotarło' : 'Tryb testowy: nic nie zostało wysłane';
+    done.querySelector('[data-text]')!.textContent = sent
+      ? 'Odezwę się z propozycją terminu na podany kontakt. Oto, co do mnie trafiło:'
+      : 'Formularz sprawdził dane poprawnie, ale nie ma jeszcze adresu wysyłki (form.endpoint w konfiguracji). Po podłączeniu trafiłoby do Ciebie:';
+    const summary = done.querySelector('[data-summary]')!;
+    summary.replaceChildren();
+    const add = (name: string, value: string) => {
+      const dt = document.createElement('dt');
+      const dd = document.createElement('dd');
+      dt.className = 'font-semibold';
+      dt.textContent = name;
+      dd.className = 'mb-2 break-words sm:mb-0';
+      dd.textContent = value;
+      summary.append(dt, dd);
+    };
+    for (const field of fields) {
+      if (!field.value.trim()) continue;
+      const name = form.querySelector(`label[for="${field.id}"]`)!.textContent!.replace(' *', '');
+      add(name, field === date ? date.value.split('-').reverse().join('.') : field.value);
+    }
+    const extras = [
+      form.querySelector<HTMLInputElement>('[name="sprzet"]')!.checked && 'sprzęt najwyższej klasy',
+      form.querySelector<HTMLInputElement>('[name="dojazd"]')!.checked && 'dojazd na stok',
+    ].filter(Boolean);
+    if (extras.length) add('Dodatkowa pomoc', extras.join(', '));
+    form.hidden = true;
+    done.hidden = false;
+    done.focus({ preventScroll: true });
+    done.scrollIntoView({ block: 'start' });
+  };
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (button.disabled) return;
+    formError.hidden = true;
+    const invalid = fields.filter((field) => !showState(field));
+    if (invalid.length) { invalid[0]!.focus(); return; }
+
+    // PUNKT PODPIĘCIA WYSYŁKI: adres z form.endpoint lub PUBLIC_FORM_ENDPOINT.
+    const endpoint = form.dataset.endpoint;
+    if (!endpoint) { showDone(false); return; }
+
+    button.disabled = true;
+    button.textContent = 'Wysyłam…';
+    try {
+      const data = new FormData(form);
+      const contact = String(data.get('kontakt')).trim();
+      if (EMAIL.test(contact)) data.set('email', contact); // Formspree ustawi adres zwrotny
+      const response = await fetch(endpoint, { method: 'POST', body: data, headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new Error(String(response.status));
+      showDone(true);
+    } catch {
+      formError.textContent = 'Nie udało się wysłać zapytania. Twoje dane zostały w formularzu: spróbuj ponownie albo zadzwoń.';
+      formError.hidden = false;
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Wyślij zapytanie';
+    }
+  });
+
+  done.querySelector('[data-again]')!.addEventListener('click', () => {
+    form.reset();
+    done.hidden = true;
+    form.hidden = false;
+    fields[0]!.focus();
+  });
+</script>

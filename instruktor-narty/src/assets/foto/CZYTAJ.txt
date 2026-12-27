@@ -1,0 +1,1 @@
+Wrzuć tu zdjęcia pod nazwami z src/config/instructor.ts (np. portret.jpg). Strona zoptymalizuje je sama.

@@ -1,0 +1,65 @@
+---
+import { instructor as i } from '@/config/instructor';
+import { conditions, logistics, runs } from '@/data/content';
+import Fill from './Fill.astro';
+import Photo from './Photo.astro';
+---
+<section id="kopa" class="band on-dark bg-navy text-white" aria-labelledby="kopa-title">
+  <div class="wrap">
+    <h2 id="kopa-title" class="max-w-[24ch]">Kopa w Karpaczu: trasa dobrana do ucznia</h2>
+    <p class="lead">Od pięćdziesięciometrowej trasy dla dzieci po półtorakilometrowy zjazd ze szczytu. Kliny pokazują długość i spadek każdej trasy w tej samej skali.</p>
+
+    <ol class="mt-10">
+      {runs.map((r) => (
+        <li class="grid items-end gap-x-8 gap-y-1 border-t border-white/20 py-4 md:grid-cols-[21rem_1fr]">
+          <div>
+            <h3>{r.name}</h3>
+            <p class="text-ice">{r.who}</p>
+            <p class="text-[0.95rem] text-glacier tabular-nums">{r.length.toLocaleString('pl-PL')} m długości, {r.drop} m różnicy wzniesień</p>
+          </div>
+          <svg viewBox="0 0 1500 400" class="block h-auto" style={`aspect-ratio:1500/${Math.max(r.drop, 24)}`} preserveAspectRatio="xMinYMax slice" aria-hidden="true">
+            <path d={`M0 400V${400 - r.drop}L${r.length} 400Z`} fill="#8cc4e0" />
+            <path d={`M0 ${400 - r.drop}L${r.length} 400`} stroke="#fff" stroke-width="7" />
+          </svg>
+        </li>
+      ))}
+    </ol>
+    <p class="mt-3 text-[0.95rem] text-ice">
+      Dane tras: <a class="underline underline-offset-4" href={i.location.website} rel="noopener">{i.location.officialName}</a>, stan z grudnia 2026. Kolejność i zalecenia: moje. Przed wyjazdem sprawdź, które trasy są otwarte.
+    </p>
+
+    <div class="mt-14 grid gap-8 md:grid-cols-3">
+      {conditions.map((c) => <div><h3>{c.title}</h3><p class="mt-2 text-ice">{c.text}</p></div>)}
+    </div>
+    <p class="mt-10">
+      <strong>Spotykamy się:</strong> <Fill value={i.location.meetingPoint} />{' '}
+      <a class="whitespace-nowrap font-semibold underline underline-offset-4" href={i.location.mapUrl} rel="noopener" target="_blank">Pokaż na mapie (nowa karta)</a>
+    </p>
+  </div>
+</section>
+
+<section id="sprzet-i-dojazd" class="band" aria-labelledby="gear-title">
+  <div class="wrap grid items-start gap-12 lg:grid-cols-2 lg:gap-16">
+    <div>
+      <h2 id="gear-title">Sprzęt i dojazd ustalone, zanim wyjedziesz</h2>
+      <p class="lead">Źle dobrany but potrafi zepsuć najlepszą lekcję. Dlatego zajmujemy się tym wcześniej, a nie w kolejce do wypożyczalni.</p>
+      <Photo photo="gear" class="mt-8" />
+    </div>
+    <div class="grid gap-10">
+      <div>
+        <h3>Koordynuję z góry</h3>
+        <ul class="mt-4 grid gap-3">
+          {logistics.arranged.map((x) => (
+            <li class="grid grid-cols-[1.5rem_1fr] gap-3">
+              <svg class="mt-1 h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="#1f6187" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m3 11 4.5 4.5L17 5" /></svg>{x}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div class="rounded-2xl bg-[#fbe9d4] p-6 sm:p-8">
+        <h3>Sprawdź przed wyjazdem</h3>
+        <ul class="mt-4 grid list-disc gap-2.5 pl-5 marker:text-ember">{logistics.check.map((x) => <li>{x}</li>)}</ul>
+      </div>
+    </div>
+  </div>
+</section>

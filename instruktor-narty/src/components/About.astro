@@ -1,0 +1,35 @@
+---
+import { instructor as i } from '@/config/instructor';
+import { timeline } from '@/data/content';
+import Fill from './Fill.astro';
+import Photo from './Photo.astro';
+---
+<section id="o-mnie" class="band bg-ice" aria-labelledby="about-title">
+  <div class="wrap grid gap-12 lg:grid-cols-[5fr_7fr] lg:gap-16">
+    <div>
+      <Photo photo="portrait" sizes="(min-width: 1024px) 480px, 100vw" />
+      <dl class="mt-6 grid gap-x-6 gap-y-1 sm:grid-cols-[auto_1fr]">
+        <dt class="font-semibold">Instruktor</dt><dd><Fill value={i.name} /></dd>
+        <dt class="font-semibold">Uprawnienia</dt><dd>{i.pzn.title}, nr <Fill value={i.pzn.licenceNumber} /></dd>
+        <dt class="font-semibold">Ważność</dt><dd><Fill value={i.pzn.validUntil} /></dd>
+      </dl>
+    </div>
+    <div>
+      <h2 id="about-title" class="max-w-[24ch]">Najpierw się ścigałem, potem przez {i.yearsOfExperience} lat uczyłem innych</h2>
+      <div class="mt-5 grid max-w-[64ch] gap-4 text-[1.0625rem]">
+        <p>Jako zawodnik narciarstwa alpejskiego nauczyłem się, że o czasie przejazdu decydują drobiazgi. Jako instruktor w Austrii i w Polsce zrozumiałem, że te same drobiazgi trzeba umieć pokazać sześciolatkowi i komuś, kto pierwszy raz zakłada narty po czterdziestce.</p>
+        <p>Dlatego na lekcji daję jedno zadanie naraz, mówię prostym językiem i nie przyspieszam, dopóki poprzedni krok nie jest pewny. Dzieci mają się bawić, dorośli mają wiedzieć, po co robią dane ćwiczenie.</p>
+      </div>
+      <ol class="mt-10 border-l-2 border-lake/40">
+        {timeline.map((t) => (
+          <li class="relative pb-8 pl-7 last:pb-0">
+            <span class="absolute top-[0.45rem] -left-[9px] h-4 w-4 rounded-full border-[3px] border-lake bg-white" aria-hidden="true"></span>
+            <h3>{t.title}</h3>
+            <p class="mt-1.5 max-w-[60ch]">{t.text}</p>
+            {t.detail && <p class="mt-2"><Fill value={t.detail} /></p>}
+          </li>
+        ))}
+      </ol>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,7 @@
+---
+import { isTodo } from '@/lib/site';
+/** Wypisuje wartość z konfiguracji; nieuzupełniony znacznik „[…]” podświetla. */
+interface Props { value: string }
+const { value } = Astro.props;
+---
+{isTodo(value) || value.startsWith('[CENA]') ? <mark class="todo">{value}</mark> : value}

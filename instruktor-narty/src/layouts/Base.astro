@@ -1,0 +1,51 @@
+---
+import '@/styles/global.css';
+import ContactBar from '@/components/ContactBar.astro';
+import Footer from '@/components/Footer.astro';
+import Header from '@/components/Header.astro';
+import { instructor as i } from '@/config/instructor';
+import { assertReady, isTodo } from '@/lib/site';
+
+interface Props { title: string; description: string; schema?: object; noindex?: boolean }
+const { title, description, schema, noindex = false } = Astro.props;
+
+assertReady();
+
+const fullTitle = isTodo(i.name) ? title : `${title} | ${i.name}`;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const ogImage = new URL('/og.png', Astro.site);
+---
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    {(noindex || !i.published) && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/archivo-pl.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <meta name="theme-color" content="#13253b" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pl_PL" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Ośnieżone Karkonosze ze Śnieżką i narciarz na stoku" />
+    <meta name="twitter:card" content="summary_large_image" />
+    {schema && <script is:inline type="application/ld+json" set:html={JSON.stringify(schema).replace(/</g, '\\u003c')} />}
+  </head>
+  <body>
+    <a class="sr-only z-[60] rounded-lg bg-navy px-5 py-3 font-semibold text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3" href="#tresc">Przejdź do treści</a>
+    <Header />
+    <main id="tresc" tabindex="-1"><slot /></main>
+    <Footer />
+    <ContactBar />
+  </body>
+</html>
