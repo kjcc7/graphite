@@ -26,7 +26,7 @@ Stawki są w walucie konta (założenie: zł). Zimą wyszukań jest zwykle więc
 ## Przed uruchomieniem
 
 1. Opublikuj stronę z `instruktor-narty/` (gałąź `claude/dazzling-wright-sqcj38`): domena, imię i nazwisko, telefon, adres formularza, ceny.
-2. Potwierdź fakty użyte w reklamach: SITN PZN, 25 lat stażu, były zawodnik alpejski, praca w Austrii, pomoc w doborze sprzętu i dojeździe.
+2. ~~Potwierdź fakty użyte w reklamach~~ Potwierdzone 30.12.2026: SITN PZN, 25 lat stażu, były zawodnik alpejski, praca w Austrii, pomoc w doborze sprzętu i dojeździe.
 3. Załóż osobne konto Google Ads dla instruktora. Obecnie podłączone należy do restauracji.
 4. Dodaj numer telefonu jako komponent „Połączenie” i ustaw pomiar wysłanych formularzy oraz kliknięć w telefon.
 5. Uruchom `python3 generuj.py twoja-domena.pl` i zaimportuj `import-google-ads-editor.csv` w Google Ads Editor (Konto > Importuj > Z pliku).
