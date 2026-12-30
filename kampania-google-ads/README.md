@@ -2,7 +2,7 @@
 
 Projekt kampanii w wyszukiwarce. Nic nie zostało utworzone na koncie Google Ads.
 
-| Kampania | Kto ją zobaczy | Budżet dzienny (propozycja) |
+| Kampania | Kto ją zobaczy | Budżet dzienny (zaakceptowany 30.12.2026) |
 |---|---|---|
 | Narty / Karpacz / Polska | Osoby z całej Polski, które wpisują „karpacz” lub „kopa” (planują wyjazd) | 20 zł |
 | Narty / Na miejscu | Osoby przebywające w Karpaczu i Jeleniej Górze, także przy ogólnych hasłach | 10 zł |
