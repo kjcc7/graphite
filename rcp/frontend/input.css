@@ -11,17 +11,17 @@
 }
 
 @layer components {
-  .nav-link { @apply whitespace-nowrap border-b-4 border-transparent px-3 py-3 text-teal-100 hover:text-white; }
-  .nav-link[aria-current="page"] { @apply border-amber-400 text-white; }
+  .nav-link { @apply whitespace-nowrap border-b-4 border-transparent px-3 py-3 text-brand-100 hover:text-white; }
+  .nav-link[aria-current="page"] { @apply border-orange-500 text-white; }
   .panel { @apply rounded-lg border border-stone-200 bg-white; }
   .btn { @apply inline-flex items-center justify-center rounded-md border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-800 hover:bg-stone-50 disabled:cursor-wait disabled:opacity-60; }
-  .btn-primary { @apply border-teal-800 bg-teal-800 text-white hover:bg-teal-900; }
+  .btn-primary { @apply border-brand-800 bg-brand-800 text-white hover:bg-brand-900; }
   .btn-danger { @apply border-red-300 text-red-800 hover:bg-red-50; }
   .btn-small { @apply px-2 py-1; }
   .field { @apply block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-base sm:text-sm; }
   .label { @apply mb-1 block text-sm font-medium text-stone-700; }
   .hint { @apply mt-1 text-sm text-stone-600; }
-  .btn:focus-visible, .field:focus-visible, .nav-link:focus-visible, a:focus-visible { @apply outline outline-2 outline-offset-2 outline-teal-600; }
+  .btn:focus-visible, .field:focus-visible, .nav-link:focus-visible, a:focus-visible { @apply outline outline-2 outline-offset-2 outline-brand-600; }
   .tag { @apply inline-block whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium; }
   .tag-ok { @apply bg-emerald-100 text-emerald-900; }
   .tag-review { @apply bg-amber-200 text-amber-950; }

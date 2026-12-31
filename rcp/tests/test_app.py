@@ -1,7 +1,9 @@
 """Testy od protokołu ZKTeco po CSV, na udawanym terminalu TCP."""
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
+from io import BytesIO
 
 import pytest
+from openpyxl import load_workbook
 from fastapi.testclient import TestClient
 
 from app import device, sync
@@ -39,7 +41,8 @@ def client(terminal, monkeypatch):
                 db.execute(table.delete())
             db.commit()
     store.save(Settings(device_ip="127.0.0.1", device_port=terminal.port, device_timeout=1,
-                        device_protocol="tcp", sync_interval_minutes=0))
+                        device_protocol="tcp", sync_interval_minutes=0,
+                        flexible_hours=False))
     sync.reset_state()
     with TestClient(app, base_url="http://rcp.local") as c:
         c.auth = AUTH
@@ -243,3 +246,52 @@ def test_authentication_and_csrf(client):
 def test_database_models_have_no_device_passwords():
     columns = {c.name for m in (Employee, Punch) for c in m.__table__.columns}
     assert not any("password" in c for c in columns)
+
+
+# --- czas nienormowany i Excel ---------------------------------------------------------
+def workbook(client, **params):
+    r = client.get("/api/reports/monthly.xlsx", params={"month": "2026-03", **params})
+    assert r.status_code == 200 and '.xlsx"' in r.headers["content-disposition"]
+    return load_workbook(BytesIO(r.content))
+
+
+def test_flexible_hours_have_no_norm_or_overtime(client):
+    assert Settings().flexible_hours is True
+    client.post("/api/sync")
+    configure(client, flexible_hours=True)
+    r = report(client)
+    assert r["norm_minutes"] is None and r["totals"]["overtime_minutes"] == 0
+    assert r["totals"]["worked_minutes"] == 510
+    csv = client.get("/api/reports/monthly.csv", params={"month": "2026-03"})
+    lines = csv.content.decode("utf-8-sig").split("\r\n")
+    assert "Nadgodziny" not in lines[0]
+    assert {line.count(";") for line in lines if line} == {8}
+
+
+@pytest.mark.parametrize("flexible", [True, False])
+def test_excel(client, flexible):
+    client.post("/api/sync")
+    configure(client, flexible_hours=flexible)
+    emp = employee(client, "12")["id"]
+    client.patch(f"/api/employees/{emp}", json={"custom_name": "=Jan/Żak[1]"})
+    book = workbook(client)
+    assert book.sheetnames == ["Podsumowanie", "=Jan Żak 1", "Pracownik 007"]
+    ws = book["=Jan Żak 1"]
+    assert (ws["A3"].value, ws["A3"].data_type) == ("=Jan/Żak[1]", "s")
+    assert ("Nadgodziny" in [c.value for c in ws[6]]) is not flexible
+    row = [c.value for c in ws[16]]
+    assert row[2:4] == [time(8), time(16, 30)] and row[5] == timedelta(hours=8, minutes=30)
+    assert ws["F38"].value == timedelta(hours=8, minutes=30)
+    assert len(ws._images) == 1
+    assert len(workbook(client, employee_id=emp).sheetnames) == 1
+
+
+def test_excel_totals_over_24_hours_and_same_names(client, terminal):
+    terminal.users = [(1, "12", "Jan", 0), (2, "007", "jan", 0)]
+    terminal.logs = [("12", t(8, day=d), 1, 0) for d in range(5)]
+    terminal.logs += [("12", t(18, day=d), 1, 1) for d in range(5)]
+    client.post("/api/sync")
+    book = workbook(client)
+    assert len({n.casefold() for n in book.sheetnames}) == 3
+    cell = book["Podsumowanie"]["C9"]
+    assert cell.value == timedelta(hours=50) and cell.number_format == "[h]:mm"

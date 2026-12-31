@@ -99,7 +99,7 @@ async function renderDashboard() {
           <thead><tr class="border-b border-stone-200"><th>Pracownik</th><th>Pierwsze</th><th>Ostatnie</th><th>Stan</th></tr></thead>
           <tbody>${d.present.map((p) => `
             <tr class="border-b border-stone-100">
-              <td><a class="text-teal-800 underline" href="#raport?pracownik=${p.employee_id}">${esc(p.name)}</a></td>
+              <td><a class="text-brand-800 underline" href="#raport?pracownik=${p.employee_id}">${esc(p.name)}</a></td>
               <td class="tabular-nums">${clock(p.first)}</td><td class="tabular-nums">${clock(p.last)}</td>
               <td>${p.status === "review" ? statusTag("review") : p.at_work ? statusTag("in_progress") : '<span class="tag tag-muted">Po pracy</span>'}</td>
             </tr>`).join("")}</tbody>
@@ -164,17 +164,18 @@ actions.testSaved = (button) => busy(button, "Łączę…", async () => {
 
 // ---------------------------------------------------------------- pracownicy
 async function renderEmployees() {
-  const list = await api("/api/employees");
+  const [list, settings] = await Promise.all([api("/api/employees"), api("/api/settings")]);
+  const flexible = settings.flexible_hours;
   return `
     <h1>Pracownicy</h1>
-    <p class="mt-1 text-sm text-stone-600">Lista pochodzi z terminala. Nazwisko i norma wpisane tutaj nie są nadpisywane przy synchronizacji.</p>
+    <p class="mt-1 text-sm text-stone-600">Lista pochodzi z terminala. Dane wpisane tutaj nie są nadpisywane przy synchronizacji.</p>
     ${list.length ? `<div class="panel mt-5 overflow-x-auto"><table class="w-full text-sm">
-      <thead><tr class="border-b border-stone-200"><th>ID</th><th>Imię i nazwisko</th><th>Karta</th><th class="num">Norma dzienna</th><th>Stan</th><th></th></tr></thead>
+      <thead><tr class="border-b border-stone-200"><th>ID</th><th>Imię i nazwisko</th><th>Karta</th>${flexible ? "" : '<th class="num">Norma dzienna</th>'}<th>Stan</th><th></th></tr></thead>
       <tbody>${list.map((e) => `<tr class="border-b border-stone-100 ${e.active ? "" : "text-stone-500"}">
         <td class="tabular-nums">${esc(e.device_user_id)}</td>
         <td class="font-medium">${esc(e.name)}${e.custom_name && e.device_name && e.custom_name !== e.device_name ? `<div class="font-normal text-stone-600">w terminalu: ${esc(e.device_name)}</div>` : ""}</td>
         <td class="tabular-nums">${esc(e.card_number || "")}</td>
-        <td class="num">${hhmm(e.effective_norm_minutes)}${e.daily_norm_minutes === null ? '<div class="text-stone-600">domyślna</div>' : ""}</td>
+        ${flexible ? "" : `<td class="num">${hhmm(e.effective_norm_minutes)}${e.daily_norm_minutes === null ? '<div class="text-stone-600">domyślna</div>' : ""}</td>`}
         <td>${e.active ? '<span class="tag tag-ok">Aktywny</span>' : '<span class="tag tag-muted">Nieaktywny</span>'}
             ${e.on_device ? "" : '<span class="tag tag-muted">Brak w terminalu</span>'}</td>
         <td class="whitespace-nowrap text-right">
@@ -192,7 +193,7 @@ actions.editEmployee = async (button) => {
       <div><label class="label" for="e-name">Imię i nazwisko</label>
         <input class="field" id="e-name" maxlength="128" value="${esc(employee.custom_name ?? "")}" placeholder="${esc(employee.device_name || `Pracownik ${employee.device_user_id}`)}">
         <p class="hint">Puste pole oznacza nazwę z terminala.</p></div>
-      <div><label class="label" for="e-norm">Dzienna norma w godzinach</label>
+      <div ${employee.effective_norm_minutes === null ? "hidden" : ""}><label class="label" for="e-norm">Dzienna norma w godzinach</label>
         <input class="field" id="e-norm" type="number" min="0" max="24" step="any" value="${employee.daily_norm_minutes === null ? "" : +(employee.daily_norm_minutes / 60).toFixed(4)}">
         <p class="hint">Puste pole oznacza normę domyślną. Pół etatu to zwykle 4, a 7 h 35 min to 7,5833.</p></div>
       <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="e-active" ${employee.active ? "checked" : ""}> Aktywny (widoczny w zestawieniach)</label>
@@ -240,7 +241,8 @@ async function renderReport(params) {
         <div><label class="label" for="r-employee">Pracownik</label>
           <select class="field" id="r-employee"><option value="">Wszyscy</option>
           ${employees.map((e) => `<option value="${e.id}" ${String(e.id) === employeeId ? "selected" : ""}>${esc(e.name)}${e.active ? "" : " (nieaktywny)"}</option>`).join("")}</select></div>
-        <a class="btn btn-primary" href="${esc(csv)}" download>Pobierz CSV</a>
+        <a class="btn btn-primary" href="${esc(csv.replace("monthly.csv", "monthly.xlsx"))}" download>Pobierz Excel</a>
+        <a class="btn" href="${esc(csv)}" download>CSV</a>
         <button class="btn" data-action="print">Drukuj</button>
       </div>
     </div>${body}`;
@@ -250,43 +252,45 @@ actions.print = () => window.print();
 async function reportSummary(month) {
   report = null;
   const rows = await api(`/api/reports/summary?month=${encodeURIComponent(month)}`);
+  const overtime = rows.some((r) => r.norm_minutes !== null);
   const sum = (key) => rows.reduce((total, r) => total + r.totals[key], 0);
   if (!rows.length) return '<div class="panel mt-5 p-6 text-sm">Brak pracowników do pokazania. Najpierw uruchom synchronizację.</div>';
   return `<div class="panel mt-5 overflow-x-auto"><table class="w-full text-sm">
-    <thead><tr class="border-b border-stone-200"><th>Pracownik</th><th class="num">Dni</th><th class="num">Czas pracy</th><th class="num">Nadgodziny</th><th class="num">Do weryfikacji</th></tr></thead>
+    <thead><tr class="border-b border-stone-200"><th>Pracownik</th><th class="num">Dni</th><th class="num">Czas pracy</th>${overtime ? '<th class="num">Nadgodziny</th>' : ""}<th class="num">Do weryfikacji</th></tr></thead>
     <tbody>${rows.map((r) => `<tr class="border-b border-stone-100">
-      <td><a class="text-teal-800 underline" href="#raport?miesiac=${esc(month)}&pracownik=${r.employee.id}">${esc(r.employee.name)}</a></td>
+      <td><a class="text-brand-800 underline" href="#raport?miesiac=${esc(month)}&pracownik=${r.employee.id}">${esc(r.employee.name)}</a></td>
       <td class="num">${r.totals.days_worked}</td><td class="num font-medium">${hhmm(r.totals.worked_minutes)}</td>
-      <td class="num">${hhmm(r.totals.overtime_minutes)}</td>
+      ${overtime ? `<td class="num">${hhmm(r.totals.overtime_minutes)}</td>` : ""}
       <td class="num">${r.totals.days_to_review ? `<span class="tag tag-review">${r.totals.days_to_review}</span>` : "0"}</td></tr>`).join("")}</tbody>
-    <tfoot><tr class="border-t-2 border-stone-300 font-semibold"><td>Razem</td><td class="num">${sum("days_worked")}</td><td class="num">${hhmm(sum("worked_minutes"))}</td><td class="num">${hhmm(sum("overtime_minutes"))}</td><td class="num">${sum("days_to_review")}</td></tr></tfoot>
+    <tfoot><tr class="border-t-2 border-stone-300 font-semibold"><td>Razem</td><td class="num">${sum("days_worked")}</td><td class="num">${hhmm(sum("worked_minutes"))}</td>${overtime ? `<td class="num">${hhmm(sum("overtime_minutes"))}</td>` : ""}<td class="num">${sum("days_to_review")}</td></tr></tfoot>
   </table></div>`;
 }
 
 function punchTime(punch, day) {
   if (!punch) return '<span class="font-medium text-amber-800">brak</span>';
   const nextDay = punch.timestamp.slice(0, 10) === day ? "" : '<sup title="następny dzień">+1</sup>';
-  const manual = punch.edited || punch.source === "manual" ? '<abbr class="no-underline text-teal-800" title="wpisane lub poprawione ręcznie">*</abbr>' : "";
+  const manual = punch.edited || punch.source === "manual" ? '<abbr class="no-underline text-brand-800" title="wpisane lub poprawione ręcznie">*</abbr>' : "";
   return clock(punch.timestamp) + nextDay + manual;
 }
 
 async function reportForEmployee(month, employeeId) {
   report = await api(`/api/reports/monthly?month=${encodeURIComponent(month)}&employee_id=${encodeURIComponent(employeeId)}`);
   const t = report.totals;
+  const overtime = report.norm_minutes !== null;
   return `
-    <p class="mt-1 text-stone-600">${esc(report.employee.name)}, norma dzienna ${hhmm(report.norm_minutes)}</p>
+    <p class="mt-1 text-stone-600">${esc(report.employee.name)}, ${overtime ? `norma dzienna ${hhmm(report.norm_minutes)}` : "czas pracy nienormowany"}</p>
     ${t.days_to_review ? `<p class="mt-4 rounded-md bg-amber-100 px-4 py-3 text-sm text-amber-950">Dni do weryfikacji: ${t.days_to_review}. Suma obejmuje tylko kompletne pary odbić, więc może się jeszcze zmienić.</p>` : ""}
     <div class="panel mt-5 overflow-x-auto"><table class="w-full text-sm">
-      <thead><tr class="border-b border-stone-200"><th>Dzień</th><th>Wejście – wyjście</th><th class="num">Czas pracy</th><th class="num">Nadgodziny</th><th>Status</th><th class="print:hidden"></th></tr></thead>
+      <thead><tr class="border-b border-stone-200"><th>Dzień</th><th>Wejście – wyjście</th><th class="num">Czas pracy</th>${overtime ? '<th class="num">Nadgodziny</th>' : ""}<th>Status</th><th class="print:hidden"></th></tr></thead>
       <tbody>${report.days.map((d) => `<tr class="border-b border-stone-100 ${d.status === "review" ? "bg-amber-50" : d.weekend ? "bg-stone-50" : ""}">
         <td class="whitespace-nowrap tabular-nums">${d.date.slice(8)}.${d.date.slice(5, 7)} <span class="text-stone-600">${d.weekday}</span></td>
         <td class="tabular-nums">${d.pairs.map((p) => `<div class="whitespace-nowrap">${punchTime(p.start, d.date)} – ${d.status === "in_progress" && !p.end ? "trwa" : punchTime(p.end, d.date)}</div>`).join("")}</td>
         <td class="num font-medium">${d.status === "empty" ? "" : hhmm(d.worked_minutes)}</td>
-        <td class="num">${d.overtime_minutes ? hhmm(d.overtime_minutes) : ""}</td>
+        ${overtime ? `<td class="num">${d.overtime_minutes ? hhmm(d.overtime_minutes) : ""}</td>` : ""}
         <td>${statusTag(d.status)}${d.alerts.map((a) => `<div class="mt-1 text-amber-900">${esc(a)}</div>`).join("")}</td>
         <td class="text-right print:hidden"><button class="btn btn-small" data-action="openDay" data-day="${d.date}" aria-label="Odbicia z dnia ${plDate(d.date)}">${d.status === "review" ? "Popraw" : "Odbicia"}</button></td>
       </tr>`).join("")}</tbody>
-      <tfoot><tr class="border-t-2 border-stone-300 font-semibold"><td>Razem</td><td>Dni z odbiciami: ${t.days_worked}</td><td class="num">${hhmm(t.worked_minutes)}</td><td class="num">${hhmm(t.overtime_minutes)}</td><td colspan="2">${t.days_to_review ? `Do weryfikacji: ${t.days_to_review}` : ""}</td></tr></tfoot>
+      <tfoot><tr class="border-t-2 border-stone-300 font-semibold"><td>Razem</td><td>Dni z odbiciami: ${t.days_worked}</td><td class="num">${hhmm(t.worked_minutes)}</td>${overtime ? `<td class="num">${hhmm(t.overtime_minutes)}</td>` : ""}<td colspan="2">${t.days_to_review ? `Do weryfikacji: ${t.days_to_review}` : ""}</td></tr></tfoot>
     </table></div>
     <p class="mt-2 text-sm text-stone-600">* godzina wpisana lub poprawiona ręcznie</p>`;
 }
@@ -451,6 +455,7 @@ async function renderSettings() {
     </section>
 
     <section class="panel p-5"><h2>Synchronizacja i czas pracy</h2>
+      <div class="mt-4">${check("flexible_hours", "Nienormowany czas pracy", s.flexible_hours, "Liczone są same godziny od wejścia do wyjścia, bez normy i nadgodzin.")}</div>
       <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         ${input("sync_interval_minutes", "Synchronizuj co (min)", number(s.sync_interval_minutes, 0, 1440), "0 wyłącza synchronizację w tle.")}
         ${input("norm_hours", "Domyślna norma dzienna (godz.)", `type="number" required step="any" min="0" max="24" value="${+(s.default_daily_norm_minutes / 60).toFixed(4)}"`)}

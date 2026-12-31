@@ -1,7 +1,8 @@
 # RCP – rejestracja czasu pracy z terminala ZKTeco (ZMM220_TFT)
 
 Aplikacja do sieci lokalnej: pobiera odbicia z terminala, łączy je w pary wejście–wyjście,
-liczy godziny i nadgodziny, pozwala poprawiać braki i eksportuje zestawienia do CSV.
+liczy godziny (opcjonalnie nadgodziny), pozwala poprawiać braki i eksportuje zestawienia
+do Excela i CSV.
 Po instalacji nie potrzebuje internetu.
 
 ## Struktura
@@ -19,7 +20,8 @@ rcp/
 │   ├── sync.py           synchronizacja, deduplikacja, harmonogram w tle
 │   ├── worktime.py       parowanie odbić i liczenie czasu
 │   ├── reports.py        zestawienia i CSV
-│   └── static/           panel: index.html, app.js, tailwind.css, icon.svg
+│   ├── excel.py          zestawienia XLSX z logo
+│   └── static/           panel: index.html, app.js, tailwind.css, logo.png, icon.png
 ├── frontend/             źródło stylów (potrzebne tylko przy zmianie wyglądu)
 ├── tests/                testy, w tym udawany terminal mówiący protokołem ZKTeco
 ├── data/                 powstaje przy starcie: bazy, config.json, hasło
@@ -116,7 +118,8 @@ Ustawienia zapisane w panelu mają pierwszeństwo przed `.env`.
 - Odcinki między parami (odbite przerwy) nie wliczają się do czasu pracy.
 - Dzień z brakującym odbiciem ma status „Do weryfikacji”, a do sumy wchodzą tylko pełne pary.
 - Drugie odbicie w ciągu 60 s jest pomijane (do zmiany w Ustawieniach).
-- Nadgodziny = czas ponad normę dzienną, liczony osobno każdego dnia. Aplikacja nie zna świąt,
+- **Nienormowany czas pracy** (domyślnie włączony): same godziny, bez normy i nadgodzin.
+- Po jego wyłączeniu nadgodziny = czas ponad normę dzienną, liczony osobno każdego dnia. Aplikacja nie zna świąt,
   urlopów, dodatków 50/100% ani okresów rozliczeniowych.
 - Czas jest liczony z sekundami i zaokrąglany w dół do minuty na dzień, więc może się różnić
   o minutę od różnicy godzin widocznych w tabeli.

@@ -25,7 +25,9 @@ def month_bounds(month: str) -> tuple[date, date]:
     return first, (first + timedelta(days=32)).replace(day=1)
 
 
-def norm_for(employee: Employee, settings: Settings) -> int:
+def norm_for(employee: Employee, settings: Settings) -> int | None:
+    if settings.flexible_hours:
+        return None
     if employee.daily_norm_minutes is None:
         return settings.default_daily_norm_minutes
     return employee.daily_norm_minutes
@@ -193,9 +195,13 @@ def to_csv(reports: list[dict]) -> bytes:
     """Separator „;”, przecinek dziesiętny, CRLF i UTF-8 z BOM – format polskiego Excela."""
     buffer = io.StringIO()
     writer = csv.writer(buffer, delimiter=";", lineterminator="\r\n")
+    # Przy czasie nienormowanym kolumny nadgodzin w ogóle nie powstają.
+    overtime = any(r["norm_minutes"] is not None for r in reports)
     writer.writerow([
-        "ID", "Pracownik", "Data", "Dzień", "Wejścia i wyjścia", "Czas pracy (g:mm)",
-        "Czas pracy (godz.)", "Nadgodziny (g:mm)", "Nadgodziny (godz.)", "Status", "Uwagi",
+        "ID", "Pracownik", "Data", "Dzień", "Wejścia i wyjścia",
+        "Czas pracy (g:mm)", "Czas pracy (godz.)",
+        *(["Nadgodziny (g:mm)", "Nadgodziny (godz.)"] if overtime else []),
+        "Status", "Uwagi",
     ])
     for report in reports:
         ident = _safe(report["employee"]["device_user_id"])
@@ -213,14 +219,14 @@ def to_csv(reports: list[dict]) -> bytes:
             writer.writerow([
                 ident, name, day["date"], day["weekday"], spans,
                 hhmm(worked) if filled else "", _decimal(worked) if filled else "",
-                hhmm(over) if filled else "", _decimal(over) if filled else "",
+                *([hhmm(over), _decimal(over)] if filled else ["", ""])[: 2 * overtime],
                 STATUS_LABELS[day["status"]], "; ".join(notes),
             ])
         totals = report["totals"]
         writer.writerow([
             ident, name, "RAZEM", "", f"Dni z odbiciami: {totals['days_worked']}",
             hhmm(totals["worked_minutes"]), _decimal(totals["worked_minutes"]),
-            hhmm(totals["overtime_minutes"]), _decimal(totals["overtime_minutes"]),
+            *[hhmm(totals["overtime_minutes"]), _decimal(totals["overtime_minutes"])][: 2 * overtime],
             f"Do weryfikacji: {totals['days_to_review']}" if totals["days_to_review"] else "OK",
             "* = godzina wpisana lub poprawiona ręcznie",
         ])

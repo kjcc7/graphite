@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from . import reports, sync
+from . import excel, reports, sync
 from .config import ADMIN_PASSWORD, ADMIN_USER, Settings, store
 from .database import get_db
 from .device import DeviceError
@@ -66,9 +66,13 @@ def _cross_site(request: Request) -> bool:
     return bool(origin) and urlsplit(origin).netloc != request.headers.get("host")
 
 
+# iPad pobiera ikonę ekranu początkowego bez hasła.
+PUBLIC_PATHS = {"/api/health", "/static/icon.png"}
+
+
 @app.middleware("http")
 async def guard(request: Request, call_next):
-    if request.url.path != "/api/health":
+    if request.url.path not in PUBLIC_PATHS:
         if not _authorized(request):
             if "authorization" in request.headers:
                 await asyncio.sleep(1)  # spowalnia zgadywanie hasła
@@ -205,8 +209,7 @@ def report_summary(month: Month, db: Db):
     ]
 
 
-@app.get("/api/reports/monthly.csv")
-def report_csv(month: Month, db: Db, employee_id: int | None = None):
+def _export(month: str, db: Session, employee_id: int | None) -> tuple[list[dict], str]:
     settings = store.get()
     _valid(month)
     if employee_id is None:
@@ -215,10 +218,24 @@ def report_csv(month: Month, db: Db, employee_id: int | None = None):
         employee = _employee(db, employee_id)
         data = [reports.monthly_report(db, settings, employee, month)]
         suffix = re.sub(r"[^A-Za-z0-9_-]", "_", employee.device_user_id)
-    return Response(
-        reports.to_csv(data), media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="rcp_{month}_{suffix}.csv"'},
-    )
+    return data, f"rcp_{month}_{suffix}"
+
+
+def _attachment(content: bytes, media_type: str, filename: str) -> Response:
+    return Response(content, media_type=media_type,
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@app.get("/api/reports/monthly.csv")
+def report_csv(month: Month, db: Db, employee_id: int | None = None):
+    data, name = _export(month, db, employee_id)
+    return _attachment(reports.to_csv(data), "text/csv; charset=utf-8", f"{name}.csv")
+
+
+@app.get("/api/reports/monthly.xlsx")
+def report_xlsx(month: Month, db: Db, employee_id: int | None = None):
+    data, name = _export(month, db, employee_id)
+    return _attachment(excel.to_xlsx(data, month), excel.MEDIA_TYPE, f"{name}.xlsx")
 
 
 def _valid(month: str) -> str:
