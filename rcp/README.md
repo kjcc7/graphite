@@ -24,7 +24,7 @@ rcp/
 ├── tests/                testy, w tym udawany terminal mówiący protokołem ZKTeco
 ├── data/                 powstaje przy starcie: bazy, config.json, hasło
 ├── .env.example  requirements.txt  requirements-dev.txt
-├── start.bat  start.sh
+├── start.bat  start.sh  install-debian.sh
 └── Dockerfile  docker-compose.yml
 ```
 
@@ -70,6 +70,19 @@ WantedBy=multi-user.target
 ```
 
 Następnie: `sudo systemctl enable --now rcp`.
+
+### Proxmox (kontener LXC)
+
+Utwórz kontener z szablonu Debian 12 lub 13 (512 MB RAM, 4 GB dysku, sieć DHCP przez `vmbr0`),
+zaloguj się w jego konsoli jako root i uruchom:
+
+```sh
+apt update && apt install -y curl
+curl -fsSL https://raw.githubusercontent.com/kjcc7/graphite/claude/vibrant-brahmagupta-gyoys1/rcp/install-debian.sh | bash
+```
+
+Skrypt instaluje usługę `rcp` i wypisuje adres oraz hasło. Uruchomiony ponownie aktualizuje
+program; dane w `/var/lib/rcp` zostają.
 
 ### Docker (opcjonalnie)
 
