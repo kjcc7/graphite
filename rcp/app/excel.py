@@ -16,6 +16,8 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
+from .reports import has_amounts, money
+
 MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 LOGO = Path(__file__).parent / "static" / "logo.png"
 MONTHS = ["Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec", "Lipiec", "Sierpień",
@@ -31,6 +33,7 @@ GRID = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
 TOTAL = Border(left=THIN, right=THIN, top=THICK, bottom=THICK)
 TEXT_COLUMNS = ("Pracownik", "Uwagi")  # do lewej, pozostałe wyśrodkowane
 HOURS = "[h]:mm"
+MONEY = '#,##0.00 "zł"'
 
 
 def _put(ws: Worksheet, row: int, column: int, value, fmt: str | None = None):
@@ -107,15 +110,27 @@ def _style_row(ws: Worksheet, row: int, columns: list[tuple[str, int]],
         cell.border = TOTAL if total else GRID
         cell.alignment = _align(label)
         cell.font = Font(name="Calibri", size=12 if total else 11,
-                         bold=total or label == "Czas pracy")
+                         bold=total or label in ("Czas pracy", "Kwota"))
         if fill:
             cell.fill = fill
 
 
+def _zl(grosze: int | None) -> float | None:
+    return None if grosze is None else grosze / 100
+
+
+def _rates_label(rates: list[int]) -> str:
+    return " / ".join(f"{money(r)} zł" for r in rates)
+
+
 def _employee_sheet(ws: Worksheet, report: dict, month_label: str) -> None:
+    paid = report["totals"]["amount_grosze"] is not None
     columns = [("Data", 14), ("Dzień", 8), ("Wejście", 11), ("Wyjście", 11), ("Przerwy", 11),
-               ("Czas pracy", 13), ("Uwagi", 38)]
-    row = _header(ws, report["employee"]["name"], f"Czas pracy: {month_label}", columns)
+               ("Czas pracy", 13), *([("Kwota", 14)] if paid else []), ("Uwagi", 38)]
+    subtitle = f"Czas pracy: {month_label}"
+    if report["month_rates"]:
+        subtitle += f", stawka za godzinę: {_rates_label(report['month_rates'])}"
+    row = _header(ws, report["employee"]["name"], subtitle, columns)
     last = len(columns)
 
     for day in report["days"]:
@@ -134,6 +149,8 @@ def _employee_sheet(ws: Worksheet, report: dict, month_label: str) -> None:
             if pause:
                 _put(ws, row, 5, pause, HOURS)
             _put(ws, row, 6, timedelta(minutes=day["worked_minutes"]), HOURS)
+            if paid:
+                _put(ws, row, 7, _zl(day["amount_grosze"]), MONEY)
         if day["manual"]:
             notes.append("Korekta ręczna")
         _put(ws, row, last, "; ".join(notes) or None)
@@ -145,24 +162,31 @@ def _employee_sheet(ws: Worksheet, report: dict, month_label: str) -> None:
     _put(ws, row, 1, "Razem")
     _put(ws, row, 3, f"Dni: {totals['days_worked']}")
     _put(ws, row, 6, timedelta(minutes=totals["worked_minutes"]), HOURS)
+    if paid:
+        _put(ws, row, 7, _zl(totals["amount_grosze"]), MONEY)
     if totals["days_to_review"]:
         _put(ws, row, last, f"Dni do weryfikacji: {totals['days_to_review']}")
     _style_row(ws, row, columns, LIGHT, total=True)
 
 
 def _summary_sheet(ws: Worksheet, reports: list[dict], month_label: str) -> None:
+    paid = has_amounts(reports)
     columns = [("Pracownik", 34), ("Dni", 9), ("Czas pracy", 14),
-               ("Do weryfikacji", 16)]
+               *([("Stawka", 20), ("Kwota", 16)] if paid else []), ("Do weryfikacji", 16)]
     row = _header(ws, "Zestawienie czasu pracy", month_label, columns)
-    keys = ["days_worked", "worked_minutes", "days_to_review"]
-    lines = [(r["employee"]["name"], r["totals"]) for r in reports]
-    lines.append(("Razem", {k: sum(r["totals"][k] for r in reports) for k in keys}))
-    for name, totals in lines:
-        _put(ws, row, 1, name)
-        for column, key in enumerate(keys, 2):
-            is_time = key.endswith("minutes")
-            _put(ws, row, column, timedelta(minutes=totals[key]) if is_time else totals[key],
-                 HOURS if is_time else None)
+    total = {
+        key: sum(r["totals"][key] or 0 for r in reports)
+        for key in ("days_worked", "worked_minutes", "amount_grosze", "days_to_review")
+    }
+    lines = [(r["employee"]["name"], r["totals"], _rates_label(r["month_rates"])) for r in reports]
+    for name, totals, rate in [*lines, ("Razem", total, "")]:
+        values = [(name, None), (totals["days_worked"], None),
+                  (timedelta(minutes=totals["worked_minutes"]), HOURS)]
+        if paid:
+            values += [(rate or None, None), (_zl(totals["amount_grosze"]), MONEY)]
+        values.append((totals["days_to_review"], None))
+        for column, (value, fmt) in enumerate(values, 1):
+            _put(ws, row, column, value, fmt)
         _style_row(ws, row, columns)
         if totals["days_to_review"]:
             ws.cell(row, len(columns)).fill = WARNING

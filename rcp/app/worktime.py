@@ -140,5 +140,21 @@ def analyze_day(
     return result
 
 
+def rate_on(rates: list[tuple[date, int]], day: date) -> int | None:
+    """Stawka (gr/godz.) z danego dnia. `rates` rosnąco wg daty; pierwsza działa też wstecz."""
+    if not rates:
+        return None
+    current = rates[0][1]
+    for valid_from, grosze in rates:
+        if valid_from <= day:
+            current = grosze
+    return current
+
+
+def to_grosze(minute_grosze: int) -> int:
+    """Suma minut × (gr/godz.) zamieniona na grosze, zaokrąglona od połowy w górę."""
+    return (minute_grosze + 30) // 60
+
+
 def is_at_work(result: DayResult) -> bool:
     return bool(result.pairs) and result.pairs[-1].start is not None and result.pairs[-1].end is None

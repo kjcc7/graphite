@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -23,10 +23,25 @@ class Employee(Base):
     on_device: Mapped[bool] = mapped_column(Boolean, default=True)
 
     punches: Mapped[list["Punch"]] = relationship(back_populates="employee")
+    rates: Mapped[list["HourlyRate"]] = relationship(
+        order_by="HourlyRate.valid_from", lazy="selectin", cascade="all, delete-orphan"
+    )
 
     @property
     def name(self) -> str:
         return self.custom_name or self.device_name or f"Pracownik {self.device_user_id}"
+
+
+class HourlyRate(Base):
+    """Stawka godzinowa obowiązująca od danego dnia, w groszach (bez błędów zaokrągleń)."""
+
+    __tablename__ = "hourly_rates"
+    __table_args__ = (UniqueConstraint("employee_id", "valid_from", name="uq_rate_day"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"))
+    valid_from: Mapped[date] = mapped_column(Date)
+    grosze: Mapped[int] = mapped_column(Integer)
 
 
 class Punch(Base):

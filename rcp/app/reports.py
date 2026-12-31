@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from .config import Settings
 from .models import Employee, Punch
-from .worktime import DayResult, analyze_day, is_at_work, workday
+from .worktime import DayResult, analyze_day, is_at_work, rate_on, to_grosze, workday
 
 WEEKDAYS = ["pn", "wt", "śr", "cz", "pt", "so", "nd"]
 STATUS_LABELS = {"ok": "OK", "review": "Do weryfikacji", "in_progress": "W pracy", "empty": ""}
@@ -66,6 +66,10 @@ def punch_dict(punch: Punch, ignored: bool = False) -> dict:
     }
 
 
+def _rates(employee: Employee) -> list[tuple[date, int]]:
+    return [(r.valid_from, r.grosze) for r in employee.rates]
+
+
 def employee_dict(employee: Employee, settings: Settings) -> dict:
     return {
         "id": employee.id,
@@ -74,6 +78,11 @@ def employee_dict(employee: Employee, settings: Settings) -> dict:
         "device_name": employee.device_name,
         "custom_name": employee.custom_name,
         "card_number": employee.card_number,
+        "rate_grosze": rate_on(_rates(employee), settings.now().date()),
+        "rates": [
+            {"id": r.id, "valid_from": r.valid_from.isoformat(), "grosze": r.grosze}
+            for r in employee.rates
+        ],
         "active": employee.active,
         "on_device": employee.on_device,
     }
@@ -84,11 +93,21 @@ def _monthly(
     grouped: dict[tuple[int, date], list[Punch]],
 ) -> dict:
     days = []
+    rates = _rates(employee)
+    used_rates: list[int] = []
+    earned = 0  # minuty × grosze; zaokrąglamy dopiero sumę
     totals = {"worked_minutes": 0, "days_worked": 0, "days_to_review": 0}
     for offset in range((end - first).days):
         day = first + timedelta(days=offset)
         punches = grouped.get((employee.id, day), [])
         result = analyze(punches, employee, settings, day)
+        rate = rate_on(rates, day)
+        amount = None
+        if rate is not None and result.status != "empty":
+            amount = to_grosze(result.worked_minutes * rate)
+            earned += result.worked_minutes * rate
+            if rate not in used_rates:
+                used_rates.append(rate)
         ignored = set(result.ignored_ids)
         by_id = {p.id: punch_dict(p, p.id in ignored) for p in punches}
         days.append({
@@ -102,6 +121,7 @@ def _monthly(
             ],
             "punches": list(by_id.values()),
             "worked_minutes": result.worked_minutes,
+            "amount_grosze": amount,
             "status": result.status,
             "alerts": result.alerts,
             "manual": any(p.edited or p.deleted or p.source == "manual" for p in punches),
@@ -109,8 +129,10 @@ def _monthly(
         totals["worked_minutes"] += result.worked_minutes
         totals["days_worked"] += result.status != "empty"
         totals["days_to_review"] += result.status == "review"
+    totals["amount_grosze"] = to_grosze(earned) if rates else None
     return {
         "employee": employee_dict(employee, settings),
+        "month_rates": used_rates,
         "month": f"{first:%Y-%m}",
         "days": days,
         "totals": totals,
@@ -163,6 +185,10 @@ def _decimal(minutes: int) -> str:
     return f"{minutes / 60:.2f}".replace(".", ",")
 
 
+def money(grosze: int | None) -> str:
+    return "" if grosze is None else f"{grosze // 100},{grosze % 100:02d}"
+
+
 def _safe(text: str) -> str:
     """Nazwisko zaczynające się od = + - @ Excel potraktowałby jak formułę."""
     return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
@@ -177,14 +203,19 @@ def _clock(punch: dict | None, day: str) -> str:
     return f"{ts:%H:%M}{suffix}{manual}"
 
 
+def has_amounts(reports: list[dict]) -> bool:
+    return any(r["totals"]["amount_grosze"] is not None for r in reports)
+
+
 def to_csv(reports: list[dict]) -> bytes:
     """Separator „;”, przecinek dziesiętny, CRLF i UTF-8 z BOM – format polskiego Excela."""
     buffer = io.StringIO()
     writer = csv.writer(buffer, delimiter=";", lineterminator="\r\n")
+    paid = has_amounts(reports)
     writer.writerow([
         "ID", "Pracownik", "Data", "Dzień", "Wejścia i wyjścia",
         "Czas pracy (g:mm)", "Czas pracy (godz.)",
-        "Status", "Uwagi",
+        *(["Kwota (zł)"] if paid else []), "Status", "Uwagi",
     ])
     for report in reports:
         ident = _safe(report["employee"]["device_user_id"])
@@ -202,12 +233,14 @@ def to_csv(reports: list[dict]) -> bytes:
             writer.writerow([
                 ident, name, day["date"], day["weekday"], spans,
                 hhmm(worked) if filled else "", _decimal(worked) if filled else "",
+                *([money(day["amount_grosze"])] if paid else []),
                 STATUS_LABELS[day["status"]], "; ".join(notes),
             ])
         totals = report["totals"]
         writer.writerow([
             ident, name, "RAZEM", "", f"Dni z odbiciami: {totals['days_worked']}",
             hhmm(totals["worked_minutes"]), _decimal(totals["worked_minutes"]),
+            *([money(totals["amount_grosze"])] if paid else []),
             f"Do weryfikacji: {totals['days_to_review']}" if totals["days_to_review"] else "OK",
             "* = godzina wpisana lub poprawiona ręcznie",
         ])

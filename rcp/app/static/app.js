@@ -9,6 +9,7 @@ const dialog = $("#dialog");
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const hhmm = (minutes) => `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
+const zl = (grosze) => (grosze === null ? "" : `${(grosze / 100).toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`);
 const clock = (iso) => iso.slice(11, 16);
 const plDate = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
 const stamp = (iso) => (iso ? `${plDate(iso)}, ${clock(iso)}` : "brak");
@@ -169,11 +170,12 @@ async function renderEmployees() {
     <h1>Pracownicy</h1>
     <p class="mt-1 text-sm text-stone-600">Lista pochodzi z terminala. Dane wpisane tutaj nie są nadpisywane przy synchronizacji.</p>
     ${list.length ? `<div class="panel mt-5 overflow-x-auto"><table class="w-full text-sm">
-      <thead><tr class="border-b border-stone-200"><th>ID</th><th>Imię i nazwisko</th><th>Karta</th><th>Stan</th><th></th></tr></thead>
+      <thead><tr class="border-b border-stone-200"><th>ID</th><th>Imię i nazwisko</th><th>Karta</th><th class="num">Stawka za godz.</th><th>Stan</th><th></th></tr></thead>
       <tbody>${list.map((e) => `<tr class="border-b border-stone-100 ${e.active ? "" : "text-stone-500"}">
         <td class="tabular-nums">${esc(e.device_user_id)}</td>
         <td class="font-medium">${esc(e.name)}${e.custom_name && e.device_name && e.custom_name !== e.device_name ? `<div class="font-normal text-stone-600">w terminalu: ${esc(e.device_name)}</div>` : ""}</td>
         <td class="tabular-nums">${esc(e.card_number || "")}</td>
+        <td class="num whitespace-nowrap">${zl(e.rate_grosze) || '<span class="text-stone-600">brak</span>'}</td>
         <td>${e.active ? '<span class="tag tag-ok">Aktywny</span>' : '<span class="tag tag-muted">Nieaktywny</span>'}
             ${e.on_device ? "" : '<span class="tag tag-muted">Brak w terminalu</span>'}</td>
         <td class="whitespace-nowrap text-right">
@@ -185,20 +187,46 @@ async function renderEmployees() {
 
 actions.editEmployee = async (button) => {
   const employee = (await api("/api/employees")).find((e) => e.id === Number(button.dataset.id));
+  const rateText = employee.rate_grosze === null ? "" : (employee.rate_grosze / 100).toFixed(2).replace(".", ",");
+  const defaultFrom = `${currentMonth()}-01`;
   dialog.innerHTML = `
     <form class="space-y-4 p-6">
       <h2 class="text-lg">Pracownik nr ${esc(employee.device_user_id)}</h2>
       <div><label class="label" for="e-name">Imię i nazwisko</label>
         <input class="field" id="e-name" maxlength="128" value="${esc(employee.custom_name ?? "")}" placeholder="${esc(employee.device_name || `Pracownik ${employee.device_user_id}`)}">
         <p class="hint">Puste pole oznacza nazwę z terminala.</p></div>
+      <fieldset class="rounded-md bg-stone-100 p-4">
+        <legend class="sr-only">Stawka godzinowa</legend>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div><label class="label" for="e-rate">Stawka za godzinę (zł)</label>
+            <input class="field" id="e-rate" inputmode="decimal" autocomplete="off" placeholder="np. 31,50" value="${rateText}"></div>
+          <div><label class="label" for="e-from">Obowiązuje od</label>
+            <input class="field" id="e-from" type="date" value="${defaultFrom}"></div>
+        </div>
+        <p class="hint">Przy podwyżce wpisz nową kwotę i datę. Wcześniejsze dni zostaną ze starą stawką. Pierwsza wpisana stawka działa też wstecz.</p>
+        ${employee.rates.length ? `<ul class="mt-3 divide-y divide-stone-300 text-sm">${employee.rates.map((r, i) => `<li class="flex items-center justify-between gap-3 py-1">
+          <span>${zl(r.grosze)} ${i ? `od ${plDate(r.valid_from)}` : "(pierwsza stawka)"}</span>
+          <button type="button" class="btn btn-small btn-danger" data-action="deleteRate" data-id="${employee.id}" data-rate="${r.id}">Usuń</button></li>`).join("")}</ul>` : ""}
+      </fieldset>
       <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="e-active" ${employee.active ? "checked" : ""}> Aktywny (widoczny w zestawieniach)</label>
       <div class="flex justify-end gap-2"><button type="button" class="btn" data-action="closeDialog">Anuluj</button>
         <button class="btn btn-primary">Zapisz</button></div>
     </form>`;
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
   $("form", dialog).onsubmit = async (event) => {
     event.preventDefault();
+    const text = $("#e-rate").value.trim();
+    const from = $("#e-from").value;
+    const changed = text !== rateText || from !== defaultFrom;
+    if (changed && text && !/^\d{1,5}([.,]\d{1,2})?$/.test(text)) return toast("Wpisz stawkę w złotych, np. 31,50", true);
+    if (changed && text && !from) return toast("Podaj datę, od której obowiązuje stawka", true);
+    if (!text && rateText) return toast("Żeby skasować stawkę, użyj przycisku Usuń przy niej", true);
     try {
+      if (changed && text) {
+        await api(`/api/employees/${employee.id}/rates`, { method: "PUT", body: {
+          grosze: Math.round(Number(text.replace(",", ".")) * 100), valid_from: from,
+        } });
+      }
       await api(`/api/employees/${employee.id}`, { method: "PATCH", body: {
         custom_name: $("#e-name").value,
         active: $("#e-active").checked,
@@ -208,6 +236,14 @@ actions.editEmployee = async (button) => {
       refresh();
     } catch (error) { toast(error.message, true); }
   };
+};
+actions.deleteRate = async (button) => {
+  try {
+    await api(`/api/employees/${button.dataset.id}/rates/${button.dataset.rate}`, { method: "DELETE" });
+    await actions.editEmployee(button);
+    refresh();
+    toast("Usunięto stawkę");
+  } catch (error) { toast(error.message, true); }
 };
 actions.closeDialog = () => dialog.close();
 
@@ -245,15 +281,17 @@ actions.print = () => window.print();
 async function reportSummary(month) {
   report = null;
   const rows = await api(`/api/reports/summary?month=${encodeURIComponent(month)}`);
+  const paid = rows.some((r) => r.totals.amount_grosze !== null);
   const sum = (key) => rows.reduce((total, r) => total + r.totals[key], 0);
   if (!rows.length) return '<div class="panel mt-5 p-6 text-sm">Brak pracowników do pokazania. Najpierw uruchom synchronizację.</div>';
   return `<div class="panel mt-5 overflow-x-auto"><table class="w-full text-sm">
-    <thead><tr class="border-b border-stone-200"><th>Pracownik</th><th class="num">Dni</th><th class="num">Czas pracy</th><th class="num">Do weryfikacji</th></tr></thead>
+    <thead><tr class="border-b border-stone-200"><th>Pracownik</th><th class="num">Dni</th><th class="num">Czas pracy</th>${paid ? '<th class="num">Stawka</th><th class="num">Kwota</th>' : ""}<th class="num">Do weryfikacji</th></tr></thead>
     <tbody>${rows.map((r) => `<tr class="border-b border-stone-100">
       <td><a class="text-brand-800 underline" href="#raport?miesiac=${esc(month)}&pracownik=${r.employee.id}">${esc(r.employee.name)}</a></td>
       <td class="num">${r.totals.days_worked}</td><td class="num font-medium">${hhmm(r.totals.worked_minutes)}</td>
+      ${paid ? `<td class="num">${r.month_rates.map(zl).join(" / ")}</td><td class="num whitespace-nowrap font-medium">${zl(r.totals.amount_grosze)}</td>` : ""}
       <td class="num">${r.totals.days_to_review ? `<span class="tag tag-review">${r.totals.days_to_review}</span>` : "0"}</td></tr>`).join("")}</tbody>
-    <tfoot><tr class="border-t-2 border-stone-300 font-semibold"><td>Razem</td><td class="num">${sum("days_worked")}</td><td class="num">${hhmm(sum("worked_minutes"))}</td><td class="num">${sum("days_to_review")}</td></tr></tfoot>
+    <tfoot><tr class="border-t-2 border-stone-300 font-semibold"><td>Razem</td><td class="num">${sum("days_worked")}</td><td class="num">${hhmm(sum("worked_minutes"))}</td>${paid ? `<td></td><td class="num whitespace-nowrap">${zl(sum("amount_grosze"))}</td>` : ""}<td class="num">${sum("days_to_review")}</td></tr></tfoot>
   </table></div>`;
 }
 
@@ -267,19 +305,21 @@ function punchTime(punch, day) {
 async function reportForEmployee(month, employeeId) {
   report = await api(`/api/reports/monthly?month=${encodeURIComponent(month)}&employee_id=${encodeURIComponent(employeeId)}`);
   const t = report.totals;
+  const paid = t.amount_grosze !== null;
   return `
-    <p class="mt-1 text-stone-600">${esc(report.employee.name)}</p>
+    <p class="mt-1 text-stone-600">${esc(report.employee.name)}${report.month_rates.length ? `, stawka ${report.month_rates.map(zl).join(" / ")} za godzinę` : ""}</p>
     ${t.days_to_review ? `<p class="mt-4 rounded-md bg-amber-100 px-4 py-3 text-sm text-amber-950">Dni do weryfikacji: ${t.days_to_review}. Suma obejmuje tylko kompletne pary odbić, więc może się jeszcze zmienić.</p>` : ""}
     <div class="panel mt-5 overflow-x-auto"><table class="w-full text-sm">
-      <thead><tr class="border-b border-stone-200"><th>Dzień</th><th>Wejście – wyjście</th><th class="num">Czas pracy</th><th>Status</th><th class="print:hidden"></th></tr></thead>
+      <thead><tr class="border-b border-stone-200"><th>Dzień</th><th>Wejście – wyjście</th><th class="num">Czas pracy</th>${paid ? '<th class="num">Kwota</th>' : ""}<th>Status</th><th class="print:hidden"></th></tr></thead>
       <tbody>${report.days.map((d) => `<tr class="border-b border-stone-100 ${d.status === "review" ? "bg-amber-50" : d.weekend ? "bg-stone-50" : ""}">
         <td class="whitespace-nowrap tabular-nums">${d.date.slice(8)}.${d.date.slice(5, 7)} <span class="text-stone-600">${d.weekday}</span></td>
         <td class="tabular-nums">${d.pairs.map((p) => `<div class="whitespace-nowrap">${punchTime(p.start, d.date)} – ${d.status === "in_progress" && !p.end ? "trwa" : punchTime(p.end, d.date)}</div>`).join("")}</td>
         <td class="num font-medium">${d.status === "empty" ? "" : hhmm(d.worked_minutes)}</td>
+        ${paid ? `<td class="num whitespace-nowrap">${zl(d.amount_grosze)}</td>` : ""}
         <td>${statusTag(d.status)}${d.alerts.map((a) => `<div class="mt-1 text-amber-900">${esc(a)}</div>`).join("")}</td>
         <td class="text-right print:hidden"><button class="btn btn-small" data-action="openDay" data-day="${d.date}" aria-label="Odbicia z dnia ${plDate(d.date)}">${d.status === "review" ? "Popraw" : "Odbicia"}</button></td>
       </tr>`).join("")}</tbody>
-      <tfoot><tr class="border-t-2 border-stone-300 font-semibold"><td>Razem</td><td>Dni z odbiciami: ${t.days_worked}</td><td class="num">${hhmm(t.worked_minutes)}</td><td colspan="2">${t.days_to_review ? `Do weryfikacji: ${t.days_to_review}` : ""}</td></tr></tfoot>
+      <tfoot><tr class="border-t-2 border-stone-300 font-semibold"><td>Razem</td><td>Dni z odbiciami: ${t.days_worked}</td><td class="num">${hhmm(t.worked_minutes)}</td>${paid ? `<td class="num whitespace-nowrap">${zl(t.amount_grosze)}</td>` : ""}<td colspan="2">${t.days_to_review ? `Do weryfikacji: ${t.days_to_review}` : ""}</td></tr></tfoot>
     </table></div>
     <p class="mt-2 text-sm text-stone-600">* godzina wpisana lub poprawiona ręcznie</p>`;
 }

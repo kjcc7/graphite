@@ -25,7 +25,7 @@ from . import excel, reports, sync
 from .config import ADMIN_PASSWORD, ADMIN_USER, Settings, store
 from .database import get_db
 from .device import DeviceError
-from .models import Employee, Punch, PunchAudit, SyncLog
+from .models import Employee, HourlyRate, Punch, PunchAudit, SyncLog
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -192,6 +192,43 @@ def update_employee(employee_id: int, patch: EmployeePatch, db: Db):
     return reports.employee_dict(employee, store.get())
 
 
+class RateIn(BaseModel):
+    grosze: int = Field(gt=0, le=1_000_000)
+    valid_from: date
+
+    @field_validator("valid_from")
+    @classmethod
+    def _range(cls, value: date) -> date:
+        if not 2000 <= value.year <= 2100:
+            raise ValueError("Data poza zakresem")
+        return value
+
+
+@app.put("/api/employees/{employee_id}/rates")
+def set_rate(employee_id: int, body: RateIn, db: Db):
+    """Dodaje stawkę od podanego dnia albo poprawia już wpisaną z tą samą datą."""
+    employee = _employee(db, employee_id)
+    existing = next((r for r in employee.rates if r.valid_from == body.valid_from), None)
+    if existing:
+        existing.grosze = body.grosze
+    else:
+        employee.rates.append(HourlyRate(valid_from=body.valid_from, grosze=body.grosze))
+    db.commit()
+    db.refresh(employee, ["rates"])
+    return reports.employee_dict(employee, store.get())
+
+
+@app.delete("/api/employees/{employee_id}/rates/{rate_id}")
+def delete_rate(employee_id: int, rate_id: int, db: Db):
+    employee = _employee(db, employee_id)
+    rate = next((r for r in employee.rates if r.id == rate_id), None)
+    if rate is None:
+        raise HTTPException(404, "Nie ma takiej stawki")
+    employee.rates.remove(rate)
+    db.commit()
+    return reports.employee_dict(employee, store.get())
+
+
 # --- raporty ---------------------------------------------------------------------
 @app.get("/api/reports/monthly")
 def report_monthly(month: Month, employee_id: int, db: Db):
@@ -201,7 +238,7 @@ def report_monthly(month: Month, employee_id: int, db: Db):
 @app.get("/api/reports/summary")
 def report_summary(month: Month, db: Db):
     return [
-        {"employee": r["employee"], "totals": r["totals"]}
+        {"employee": r["employee"], "month_rates": r["month_rates"], "totals": r["totals"]}
         for r in reports.all_reports(db, store.get(), _valid(month))
     ]
 

@@ -145,7 +145,8 @@ def test_monthly_report(client):
     client.post("/api/sync")
     r = report(client)
     assert len(r["days"]) == 31
-    assert r["totals"] == {"worked_minutes": 510, "days_worked": 1, "days_to_review": 0}
+    assert r["totals"] == {"worked_minutes": 510, "days_worked": 1, "days_to_review": 0,
+                           "amount_grosze": None}
     client.patch(f"/api/employees/{r['employee']['id']}", json={"active": True})
     assert employee(client, "12")["name"] == "Łucja Żak"  # PATCH nie rusza innych pól
 
@@ -291,3 +292,52 @@ def test_excel_totals_over_24_hours_and_same_names(client, terminal):
     assert len({n.casefold() for n in book.sheetnames}) == 3
     cell = book["Podsumowanie"]["C9"]
     assert cell.value == timedelta(hours=50) and cell.number_format == "[h]:mm"
+
+
+# --- stawka godzinowa --------------------------------------------------------------------
+def set_rate(client, employee_id, grosze, day):
+    return client.put(f"/api/employees/{employee_id}/rates",
+                      json={"grosze": grosze, "valid_from": day})
+
+
+def test_rate_change_keeps_earlier_days(client, terminal):
+    terminal.logs = []
+    for d in (0, 1):  # 10 i 11 marca po 8 h 20 min
+        terminal.logs += [("12", t(8, day=d), 1, 0), ("12", t(16, 20, day=d), 1, 1)]
+    client.post("/api/sync")
+    assert report(client)["totals"]["amount_grosze"] is None
+    emp = employee(client, "12")["id"]
+    assert set_rate(client, emp, 3050, "2026-06-01").json()["rates"][0]["grosze"] == 3050
+    assert report(client)["totals"]["amount_grosze"] == 50833  # pierwsza stawka działa wstecz
+    set_rate(client, emp, 3000, "2026-03-01")
+    rates = set_rate(client, emp, 4000, "2026-03-11").json()["rates"]
+    r = report(client)
+    assert [d["amount_grosze"] for d in r["days"][9:11]] == [25000, 33333]
+    assert r["totals"]["amount_grosze"] == 58333 and r["month_rates"] == [3000, 4000]
+    set_rate(client, emp, 6000, "2026-03-11")  # ta sama data = poprawka, nie duplikat
+    assert report(client)["totals"]["amount_grosze"] == 75000
+    client.delete(f"/api/employees/{emp}/rates/{rates[1]['id']}")
+    assert report(client)["totals"]["amount_grosze"] == 50000
+
+
+def test_rate_validation(client):
+    client.post("/api/sync")
+    emp = employee(client, "12")["id"]
+    for grosze, day in ((0, "2026-03-01"), (-5, "2026-03-01"), (3000, "0001-01-01")):
+        assert set_rate(client, emp, grosze, day).status_code == 422
+    assert client.delete(f"/api/employees/{emp}/rates/999").status_code == 404
+
+
+def test_amounts_in_excel_and_csv(client):
+    client.post("/api/sync")
+    emp = employee(client, "12")["id"]
+    set_rate(client, emp, 3150, "2026-01-01")
+    book = workbook(client)
+    assert [c.value for c in book["Podsumowanie"][6]][3:5] == ["Stawka", "Kwota"]
+    assert "Kwota" not in [c.value for c in book["Pracownik 007"][6]]  # bez stawki
+    ws = book["Łucja Żak"]
+    assert ws["G16"].value == ws["G38"].value == 267.75 and "31,50 zł" in ws["A4"].value
+    csv = client.get("/api/reports/monthly.csv", params={"month": "2026-03"})
+    lines = [x for x in csv.content.decode("utf-8-sig").split("\r\n") if x]
+    assert any(";8:30;8,50;267,75;OK;" in x for x in lines)
+    assert {x.count(";") for x in lines} == {9}

@@ -119,6 +119,9 @@ Ustawienia zapisane w panelu mają pierwszeństwo przed `.env`.
 - Dzień z brakującym odbiciem ma status „Do weryfikacji”, a do sumy wchodzą tylko pełne pary.
 - Drugie odbicie w ciągu 60 s jest pomijane (do zmiany w Ustawieniach).
 - Czas pracy jest nienormowany: liczone są same godziny, bez normy i nadgodzin.
+- **Stawka godzinowa** (Pracownicy → Edytuj): kwota = czas pracy × stawka z danego dnia. Podwyżkę
+  wpisuje się z datą, więc wcześniejsze dni zostają ze starą stawką. Suma miesiąca jest zaokrąglana
+  raz, na końcu, i może się różnić o grosze od sumy dni. Aplikacja nie liczy podatków ani składek.
 - Czas jest liczony z sekundami i zaokrąglany w dół do minuty na dzień, więc może się różnić
   o minutę od różnicy godzin widocznych w tabeli.
 - **Zmiany po północy:** ustaw „Doba zaczyna się o godzinie”, np. 4. Jedna granica obowiązuje
