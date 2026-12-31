@@ -23,17 +23,17 @@ def at(text, code=0, day="2026-03-10", **kw):
 
 
 def run(*punches, **kw):
-    return analyze_day(punches, norm_minutes=kw.pop("norm", 480), **kw)
+    return analyze_day(punches, **kw)
 
 
-def test_simple_day_with_overtime_and_unsorted_input():
+def test_simple_day_with_unsorted_input():
     r = run(at("16:30"), at("08:00"))
-    assert (r.worked_minutes, r.overtime_minutes, r.status) == (510, 30, "ok")
+    assert (r.worked_minutes, r.status) == (510, "ok")
 
 
 def test_break_is_not_counted():
     r = run(at("08:00"), at("12:00"), at("12:30"), at("16:30"))
-    assert (r.worked_minutes, r.overtime_minutes, len(r.pairs)) == (480, 0, 2)
+    assert (r.worked_minutes, len(r.pairs)) == (480, 2)
 
 
 def test_odd_count_goes_to_review():

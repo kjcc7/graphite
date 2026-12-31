@@ -52,9 +52,6 @@ class Settings(BaseModel):
     sync_interval_minutes: int = Field(15, ge=0, le=1440)
 
     # Czas pracy
-    # Nienormowany czas pracy: liczymy same godziny, bez normy i nadgodzin.
-    flexible_hours: bool = True
-    default_daily_norm_minutes: int = Field(480, ge=0, le=1440)
     pairing_mode: Literal["chronological", "status"] = "chronological"
     duplicate_window_seconds: int = Field(60, ge=0, le=3600)
     day_start_hour: int = Field(0, ge=0, le=12)

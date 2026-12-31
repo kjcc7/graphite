@@ -25,14 +25,6 @@ def month_bounds(month: str) -> tuple[date, date]:
     return first, (first + timedelta(days=32)).replace(day=1)
 
 
-def norm_for(employee: Employee, settings: Settings) -> int | None:
-    if settings.flexible_hours:
-        return None
-    if employee.daily_norm_minutes is None:
-        return settings.default_daily_norm_minutes
-    return employee.daily_norm_minutes
-
-
 def load_punches(
     db: Session, settings: Settings, first: date, end: date, employee_id: int | None = None
 ) -> dict[tuple[int, date], list[Punch]]:
@@ -53,7 +45,6 @@ def load_punches(
 def analyze(punches: list[Punch], employee: Employee, settings: Settings, day: date) -> DayResult:
     return analyze_day(
         [p for p in punches if not p.deleted],
-        norm_minutes=norm_for(employee, settings),
         mode=settings.pairing_mode,
         duplicate_window=settings.duplicate_window_seconds,
         tz=ZoneInfo(settings.timezone),
@@ -83,8 +74,6 @@ def employee_dict(employee: Employee, settings: Settings) -> dict:
         "device_name": employee.device_name,
         "custom_name": employee.custom_name,
         "card_number": employee.card_number,
-        "daily_norm_minutes": employee.daily_norm_minutes,
-        "effective_norm_minutes": norm_for(employee, settings),
         "active": employee.active,
         "on_device": employee.on_device,
     }
@@ -95,7 +84,7 @@ def _monthly(
     grouped: dict[tuple[int, date], list[Punch]],
 ) -> dict:
     days = []
-    totals = {"worked_minutes": 0, "overtime_minutes": 0, "days_worked": 0, "days_to_review": 0}
+    totals = {"worked_minutes": 0, "days_worked": 0, "days_to_review": 0}
     for offset in range((end - first).days):
         day = first + timedelta(days=offset)
         punches = grouped.get((employee.id, day), [])
@@ -113,19 +102,16 @@ def _monthly(
             ],
             "punches": list(by_id.values()),
             "worked_minutes": result.worked_minutes,
-            "overtime_minutes": result.overtime_minutes,
             "status": result.status,
             "alerts": result.alerts,
             "manual": any(p.edited or p.deleted or p.source == "manual" for p in punches),
         })
         totals["worked_minutes"] += result.worked_minutes
-        totals["overtime_minutes"] += result.overtime_minutes
         totals["days_worked"] += result.status != "empty"
         totals["days_to_review"] += result.status == "review"
     return {
         "employee": employee_dict(employee, settings),
         "month": f"{first:%Y-%m}",
-        "norm_minutes": norm_for(employee, settings),
         "days": days,
         "totals": totals,
     }
@@ -195,12 +181,9 @@ def to_csv(reports: list[dict]) -> bytes:
     """Separator „;”, przecinek dziesiętny, CRLF i UTF-8 z BOM – format polskiego Excela."""
     buffer = io.StringIO()
     writer = csv.writer(buffer, delimiter=";", lineterminator="\r\n")
-    # Przy czasie nienormowanym kolumny nadgodzin w ogóle nie powstają.
-    overtime = any(r["norm_minutes"] is not None for r in reports)
     writer.writerow([
         "ID", "Pracownik", "Data", "Dzień", "Wejścia i wyjścia",
         "Czas pracy (g:mm)", "Czas pracy (godz.)",
-        *(["Nadgodziny (g:mm)", "Nadgodziny (godz.)"] if overtime else []),
         "Status", "Uwagi",
     ])
     for report in reports:
@@ -214,19 +197,17 @@ def to_csv(reports: list[dict]) -> bytes:
                 f"{_clock(p['start'], day['date'])} - {_clock(p['end'], day['date'])}"
                 for p in day["pairs"]
             )
-            worked, over = day["worked_minutes"], day["overtime_minutes"]
+            worked = day["worked_minutes"]
             filled = day["status"] != "empty"
             writer.writerow([
                 ident, name, day["date"], day["weekday"], spans,
                 hhmm(worked) if filled else "", _decimal(worked) if filled else "",
-                *([hhmm(over), _decimal(over)] if filled else ["", ""])[: 2 * overtime],
                 STATUS_LABELS[day["status"]], "; ".join(notes),
             ])
         totals = report["totals"]
         writer.writerow([
             ident, name, "RAZEM", "", f"Dni z odbiciami: {totals['days_worked']}",
             hhmm(totals["worked_minutes"]), _decimal(totals["worked_minutes"]),
-            *[hhmm(totals["overtime_minutes"]), _decimal(totals["overtime_minutes"])][: 2 * overtime],
             f"Do weryfikacji: {totals['days_to_review']}" if totals["days_to_review"] else "OK",
             "* = godzina wpisana lub poprawiona ręcznie",
         ])

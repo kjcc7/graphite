@@ -1,4 +1,5 @@
 """Testy od protokołu ZKTeco po CSV, na udawanym terminalu TCP."""
+import json
 from datetime import datetime, time, timedelta
 from io import BytesIO
 
@@ -41,8 +42,7 @@ def client(terminal, monkeypatch):
                 db.execute(table.delete())
             db.commit()
     store.save(Settings(device_ip="127.0.0.1", device_port=terminal.port, device_timeout=1,
-                        device_protocol="tcp", sync_interval_minutes=0,
-                        flexible_hours=False))
+                        device_protocol="tcp", sync_interval_minutes=0))
     sync.reset_state()
     with TestClient(app, base_url="http://rcp.local") as c:
         c.auth = AUTH
@@ -145,10 +145,8 @@ def test_monthly_report(client):
     client.post("/api/sync")
     r = report(client)
     assert len(r["days"]) == 31
-    assert r["totals"] == {"worked_minutes": 510, "overtime_minutes": 30,
-                           "days_worked": 1, "days_to_review": 0}
-    client.patch(f"/api/employees/{r['employee']['id']}", json={"daily_norm_minutes": 240})
-    assert report(client)["totals"]["overtime_minutes"] == 270
+    assert r["totals"] == {"worked_minutes": 510, "days_worked": 1, "days_to_review": 0}
+    client.patch(f"/api/employees/{r['employee']['id']}", json={"active": True})
     assert employee(client, "12")["name"] == "Łucja Żak"  # PATCH nie rusza innych pól
 
 
@@ -208,7 +206,7 @@ def test_csv_for_polish_excel(client):
     assert 'filename="rcp_2026-03_12.csv"' in r.headers["content-disposition"]
     lines = r.content.decode("utf-8-sig").split("\r\n")
     assert len(lines) == 1 + 31 + 1 + 1
-    assert lines[10] == '12;"\'=Żółć;1";2026-03-10;wt;08:00 - 16:30;8:30;8,50;0:30;0,50;OK;'
+    assert lines[10] == '12;"\'=Żółć;1";2026-03-10;wt;08:00 - 16:30;8:30;8,50;OK;'
     everyone = client.get("/api/reports/monthly.csv", params={"month": "2026-03"})
     assert everyone.content.decode("utf-8-sig").count("RAZEM") == 2
 
@@ -228,8 +226,8 @@ def test_settings_validation_and_persistence(client):
     base = store.get().model_dump()
     for bad in ({"device_port": 0}, {"device_ip": "1.2.3.4; rm"}, {"timezone": "Mars/X"}):
         assert client.put("/api/settings", json={**base, **bad}).status_code == 422
-    configure(client, default_daily_norm_minutes=455)
-    assert store._load().default_daily_norm_minutes == 455
+    configure(client, duplicate_window_seconds=455)
+    assert store._load().duplicate_window_seconds == 455
 
 
 # --- dostęp ---------------------------------------------------------------------------
@@ -248,37 +246,35 @@ def test_database_models_have_no_device_passwords():
     assert not any("password" in c for c in columns)
 
 
-# --- czas nienormowany i Excel ---------------------------------------------------------
+# --- bez nadgodzin i Excel ---------------------------------------------------------
 def workbook(client, **params):
     r = client.get("/api/reports/monthly.xlsx", params={"month": "2026-03", **params})
     assert r.status_code == 200 and '.xlsx"' in r.headers["content-disposition"]
     return load_workbook(BytesIO(r.content))
 
 
-def test_flexible_hours_have_no_norm_or_overtime(client):
-    assert Settings().flexible_hours is True
+def test_no_overtime_anywhere_and_old_config_accepted(client):
     client.post("/api/sync")
-    configure(client, flexible_hours=True)
-    r = report(client)
-    assert r["norm_minutes"] is None and r["totals"]["overtime_minutes"] == 0
-    assert r["totals"]["worked_minutes"] == 510
+    # config.json z poprzedniej wersji ma pola, których już nie ma
+    old = {**store.get().model_dump(), "flexible_hours": False, "default_daily_norm_minutes": 480}
+    store._path.write_text(json.dumps(old))
+    assert store._load() == store.get()
+    assert "overtime" not in json.dumps(report(client))
     csv = client.get("/api/reports/monthly.csv", params={"month": "2026-03"})
     lines = csv.content.decode("utf-8-sig").split("\r\n")
     assert "Nadgodziny" not in lines[0]
     assert {line.count(";") for line in lines if line} == {8}
 
 
-@pytest.mark.parametrize("flexible", [True, False])
-def test_excel(client, flexible):
+def test_excel(client):
     client.post("/api/sync")
-    configure(client, flexible_hours=flexible)
     emp = employee(client, "12")["id"]
     client.patch(f"/api/employees/{emp}", json={"custom_name": "=Jan/Żak[1]"})
     book = workbook(client)
     assert book.sheetnames == ["Podsumowanie", "=Jan Żak 1", "Pracownik 007"]
     ws = book["=Jan Żak 1"]
     assert (ws["A3"].value, ws["A3"].data_type) == ("=Jan/Żak[1]", "s")
-    assert ("Nadgodziny" in [c.value for c in ws[6]]) is not flexible
+    assert "Nadgodziny" not in [c.value for c in ws[6]]
     row = [c.value for c in ws[16]]
     assert row[2:4] == [time(8), time(16, 30)] and row[5] == timedelta(hours=8, minutes=30)
     assert ws["F38"].value == timedelta(hours=8, minutes=30)

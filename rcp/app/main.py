@@ -163,7 +163,6 @@ def device_set_time():
 # --- pracownicy ----------------------------------------------------------------
 class EmployeePatch(BaseModel):
     custom_name: str | None = Field(None, max_length=128)
-    daily_norm_minutes: int | None = Field(None, ge=0, le=1440)
     active: bool | None = None
 
 
@@ -187,8 +186,6 @@ def update_employee(employee_id: int, patch: EmployeePatch, db: Db):
     changes = patch.model_dump(exclude_unset=True)
     if "custom_name" in changes:
         employee.custom_name = (changes["custom_name"] or "").strip() or None
-    if "daily_norm_minutes" in changes:
-        employee.daily_norm_minutes = changes["daily_norm_minutes"]
     if changes.get("active") is not None:
         employee.active = changes["active"]
     db.commit()
@@ -204,7 +201,7 @@ def report_monthly(month: Month, employee_id: int, db: Db):
 @app.get("/api/reports/summary")
 def report_summary(month: Month, db: Db):
     return [
-        {"employee": r["employee"], "norm_minutes": r["norm_minutes"], "totals": r["totals"]}
+        {"employee": r["employee"], "totals": r["totals"]}
         for r in reports.all_reports(db, store.get(), _valid(month))
     ]
 

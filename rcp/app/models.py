@@ -19,7 +19,6 @@ class Employee(Base):
     device_name: Mapped[str] = mapped_column(String(64), default="")
     custom_name: Mapped[str | None] = mapped_column(String(128))
     card_number: Mapped[str | None] = mapped_column(String(32))
-    daily_norm_minutes: Mapped[int | None] = mapped_column(Integer)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     on_device: Mapped[bool] = mapped_column(Boolean, default=True)
 

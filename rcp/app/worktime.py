@@ -32,7 +32,6 @@ class Pair:
 class DayResult:
     pairs: list[Pair] = field(default_factory=list)
     worked_minutes: int = 0
-    overtime_minutes: int = 0
     status: str = EMPTY
     alerts: list[str] = field(default_factory=list)
     ignored_ids: list[int] = field(default_factory=list)
@@ -104,7 +103,6 @@ def _pair_by_status(punches: list[PunchLike]) -> tuple[list[Pair], bool]:
 def analyze_day(
     punches: Iterable[PunchLike],
     *,
-    norm_minutes: int | None,  # None = czas nienormowany
     mode: str = "chronological",
     duplicate_window: int = 60,
     tz: ZoneInfo = ZoneInfo("Europe/Warsaw"),
@@ -138,8 +136,6 @@ def analyze_day(
             result.alerts.append(f"Brak wejścia przed {pair.end.timestamp:%H:%M}")
 
     result.worked_minutes = seconds // 60
-    if norm_minutes is not None:
-        result.overtime_minutes = max(0, result.worked_minutes - norm_minutes)
     result.status = REVIEW if result.alerts else IN_PROGRESS if at_work else OK
     return result
 

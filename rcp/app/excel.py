@@ -97,9 +97,8 @@ def _total_row(ws: Worksheet, row: int, columns: int) -> None:
 
 
 def _employee_sheet(ws: Worksheet, report: dict, month_label: str) -> None:
-    overtime = report["norm_minutes"] is not None
     columns = [("Data", 13), ("Dzień", 8), ("Wejście", 11), ("Wyjście", 11), ("Przerwy", 11),
-               ("Czas pracy", 13), *([("Nadgodziny", 13)] if overtime else []), ("Uwagi", 42)]
+               ("Czas pracy", 13), ("Uwagi", 42)]
     row = _header(ws, report["employee"]["name"], f"Czas pracy: {month_label}", columns)
     last = len(columns)
 
@@ -119,8 +118,6 @@ def _employee_sheet(ws: Worksheet, report: dict, month_label: str) -> None:
             if pause:
                 _put(ws, row, 5, pause, HOURS)
             _put(ws, row, 6, timedelta(minutes=day["worked_minutes"]), HOURS)
-            if overtime and day["overtime_minutes"]:
-                _put(ws, row, 7, timedelta(minutes=day["overtime_minutes"]), HOURS)
         if day["manual"]:
             notes.append("Korekta ręczna")
         _put(ws, row, last, "; ".join(notes)).alignment = Alignment(
@@ -141,8 +138,6 @@ def _employee_sheet(ws: Worksheet, report: dict, month_label: str) -> None:
     _put(ws, row, 1, "Razem")
     _put(ws, row, 3, f"Dni: {totals['days_worked']}")
     _put(ws, row, 6, timedelta(minutes=totals["worked_minutes"]), HOURS)
-    if overtime:
-        _put(ws, row, 7, timedelta(minutes=totals["overtime_minutes"]), HOURS)
     if totals["days_to_review"]:
         _put(ws, row, last, f"Dni do weryfikacji: {totals['days_to_review']}")
         ws.cell(row, last).alignment = Alignment(indent=1)
@@ -150,12 +145,10 @@ def _employee_sheet(ws: Worksheet, report: dict, month_label: str) -> None:
 
 
 def _summary_sheet(ws: Worksheet, reports: list[dict], month_label: str) -> None:
-    overtime = any(r["norm_minutes"] is not None for r in reports)
     columns = [("Pracownik", 34), ("Dni", 9), ("Czas pracy", 14),
-               *([("Nadgodziny", 14)] if overtime else []), ("Do weryfikacji", 16)]
+               ("Do weryfikacji", 16)]
     row = _header(ws, "Zestawienie czasu pracy", month_label, columns)
-    keys = ["days_worked", "worked_minutes", *(["overtime_minutes"] if overtime else []),
-            "days_to_review"]
+    keys = ["days_worked", "worked_minutes", "days_to_review"]
     lines = [(r["employee"]["name"], r["totals"]) for r in reports]
     lines.append(("Razem", {k: sum(r["totals"][k] for r in reports) for k in keys}))
     for name, totals in lines:
