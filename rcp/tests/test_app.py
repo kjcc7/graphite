@@ -1,0 +1,245 @@
+"""Testy od protokołu ZKTeco po CSV, na udawanym terminalu TCP."""
+from datetime import datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import device, sync
+from app.config import Settings, store
+from app.database import open_session
+from app.main import app
+from app.models import Base, Employee, Punch
+
+from .fake_device import FakeDevice
+
+AUTH = ("admin", "zażółć")
+DAY = datetime(2026, 3, 10)
+
+
+def t(hour, minute=0, second=0, day=0):
+    return DAY + timedelta(days=day, hours=hour, minutes=minute, seconds=second)
+
+
+@pytest.fixture
+def terminal():
+    fake = FakeDevice()
+    fake.users = [(1, "12", "Łucja Żak", 777), (2, "007", "", 0)]
+    fake.logs = [("12", t(8), 1, 0), ("12", t(16, 30), 1, 1), ("007", t(9), 15, 0)]
+    fake.now = lambda: store.get().now()
+    yield fake
+    fake.close()
+
+
+@pytest.fixture
+def client(terminal, monkeypatch):
+    monkeypatch.setattr(device.time, "sleep", lambda _: None)
+    for mock in (False, True):
+        with open_session(mock) as db:
+            for table in reversed(Base.metadata.sorted_tables):
+                db.execute(table.delete())
+            db.commit()
+    store.save(Settings(device_ip="127.0.0.1", device_port=terminal.port, device_timeout=1,
+                        device_protocol="tcp", sync_interval_minutes=0))
+    sync.reset_state()
+    with TestClient(app, base_url="http://rcp.local") as c:
+        c.auth = AUTH
+        yield c
+
+
+def employee(client, user_id):
+    return next(e for e in client.get("/api/employees").json() if e["device_user_id"] == user_id)
+
+
+def report(client, user_id="12", month="2026-03"):
+    return client.get("/api/reports/monthly", params={
+        "month": month, "employee_id": employee(client, user_id)["id"]}).json()
+
+
+def configure(client, **changes):
+    r = client.put("/api/settings", json={**store.get().model_dump(), **changes})
+    assert r.status_code == 200, r.text
+
+
+# --- terminal ---------------------------------------------------------------
+def test_device_info_and_polish_names(client):
+    info = client.post("/api/device/test").json()
+    assert (info["name"], info["serial"], info["platform"]) == (
+        "ZMM220_TFT", "SN123", "ZMM220_TFT")
+    assert info["firmware"] == "Ver 8.0.4.1-20171116"
+    assert (info["users"], info["logs"], info["protocol"]) == (2, 3, "TCP")
+    assert abs(info["time_drift_seconds"]) <= 2
+    client.post("/api/sync")
+    assert employee(client, "12")["name"] == "Łucja Żak"
+    assert employee(client, "12")["card_number"] == "777"
+    assert employee(client, "007")["name"] == "Pracownik 007"
+
+
+def test_resync_adds_only_new_logs(client, terminal):
+    assert client.post("/api/sync").json()["new_punches"] == 3
+    assert client.post("/api/sync").json()["new_punches"] == 0
+    terminal.logs.append(("007", t(17), 15, 1))
+    assert client.post("/api/sync").json()["new_punches"] == 1
+
+
+def test_terminal_is_locked_then_released_even_after_error(client, terminal):
+    client.post("/api/sync")
+    assert terminal.commands.count(1003) == terminal.commands.count(1002) == 1
+    terminal.commands.clear()
+    original = terminal.log_blob
+    terminal.log_blob = lambda: 1 / 0  # terminal zrywa połączenie w trakcie odczytu logów
+    assert client.post("/api/sync").status_code == 502
+    terminal.log_blob = original
+    assert client.post("/api/sync").json()["ok"]
+
+
+def test_retry_after_dropped_connection(client, terminal):
+    terminal.drop_connections = 2
+    assert client.post("/api/sync").json()["new_punches"] == 3
+
+
+def test_comm_key(client, terminal):
+    terminal.comm_key = 1234
+    r = client.post("/api/sync")
+    assert r.status_code == 502 and "Comm Key" in r.json()["detail"]
+    assert terminal.commands.count(1000) == 1  # złego klucza nie ponawiamy
+    configure(client, comm_key=1234)
+    assert client.post("/api/sync").json()["ok"]
+
+
+def test_offline_is_reported_and_logged(client, terminal):
+    client.post("/api/sync")
+    terminal.close()
+    assert client.post("/api/sync").status_code == 502
+    d = client.get("/api/dashboard").json()
+    assert d["device"]["online"] is False and d["device"]["error"]
+    assert d["sync_logs"][0]["ok"] is False and d["last_ok_sync"]["ok"] is True
+
+
+def test_corrupted_log_does_not_block_others(client, terminal):
+    # 31 lutego: format terminala dopuszcza taką liczbę, a datetime już nie
+    terminal.logs.append(("12", ((26 * 12 + 1) * 31 + 30) * 86400, 1, 0))
+    r = client.post("/api/sync").json()
+    assert r["new_punches"] == 3 and "uszkodzone rekordy: 1" in r["message"]
+
+
+def test_log_of_user_removed_from_terminal(client, terminal):
+    terminal.logs.append(("99", t(8), 1, 0))
+    client.post("/api/sync")
+    assert employee(client, "99")["on_device"] is False
+
+
+def test_clock_drift_warning_and_auto_fix(client, terminal):
+    terminal.now = lambda: store.get().now() - timedelta(hours=1)
+    assert "różni się" in client.post("/api/sync").json()["message"]
+    assert 202 not in terminal.commands
+    configure(client, auto_set_device_time=True)
+    assert "Skorygowano" in client.post("/api/sync").json()["message"]
+    assert 202 in terminal.commands
+
+
+# --- czas pracy i korekty -------------------------------------------------------
+def test_monthly_report(client):
+    client.post("/api/sync")
+    r = report(client)
+    assert len(r["days"]) == 31
+    assert r["totals"] == {"worked_minutes": 510, "overtime_minutes": 30,
+                           "days_worked": 1, "days_to_review": 0}
+    client.patch(f"/api/employees/{r['employee']['id']}", json={"daily_norm_minutes": 240})
+    assert report(client)["totals"]["overtime_minutes"] == 270
+    assert employee(client, "12")["name"] == "Łucja Żak"  # PATCH nie rusza innych pól
+
+
+def test_missing_out_fixed_manually_with_history(client):
+    client.post("/api/sync")
+    r = report(client, "007")
+    assert r["days"][9]["status"] == "review"
+    emp = r["employee"]["id"]
+    body = {"employee_id": emp, "timestamp": "2026-03-10T17:00:00", "note": "zapomniał karty"}
+    assert client.post("/api/punches", json=body).status_code == 201
+    assert client.post("/api/punches", json=body).status_code == 409
+    day = report(client, "007")["days"][9]
+    assert (day["status"], day["worked_minutes"], day["manual"]) == ("ok", 480, True)
+    audit = client.get(f"/api/employees/{emp}/audit", params={"day": "2026-03-10"}).json()
+    assert [(a["action"], a["note"], a["author"]) for a in audit] == [
+        ("create", "zapomniał karty", "admin")]
+
+
+def test_corrections_survive_resync(client):
+    client.post("/api/sync")
+    first, last = report(client)["days"][9]["punches"]
+    client.patch(f"/api/punches/{first['id']}", json={"timestamp": "2026-03-10T07:30:00"})
+    client.delete(f"/api/punches/{last['id']}")
+    assert client.post("/api/sync").json()["new_punches"] == 0
+    day = report(client)["days"][9]
+    assert day["status"] == "review"
+    assert day["punches"][0]["timestamp"] == "2026-03-10T07:30:00"
+    assert day["punches"][0]["device_timestamp"] == "2026-03-10T08:00:00"
+    client.post(f"/api/punches/{last['id']}/restore")
+    assert report(client)["days"][9]["worked_minutes"] == 540
+
+
+def test_future_and_timezone_aware_punches_rejected(client):
+    client.post("/api/sync")
+    emp = employee(client, "12")["id"]
+    for ts in ("2099-01-01T08:00:00", "2026-03-10T08:00:00Z"):
+        r = client.post("/api/punches", json={"employee_id": emp, "timestamp": ts})
+        assert r.status_code == 422
+
+
+def test_night_shift_over_month_end(client, terminal):
+    terminal.logs = [("12", datetime(2026, 3, 31, 18), 1, 0), ("12", datetime(2026, 4, 1, 2), 1, 1)]
+    client.post("/api/sync")
+    assert report(client)["totals"]["days_to_review"] == 1
+    configure(client, day_start_hour=4)
+    assert report(client)["totals"]["worked_minutes"] == 480
+    assert report(client, month="2026-04")["totals"]["days_worked"] == 0
+
+
+# --- CSV --------------------------------------------------------------------------
+def test_csv_for_polish_excel(client):
+    client.post("/api/sync")
+    emp = employee(client, "12")["id"]
+    client.patch(f"/api/employees/{emp}", json={"custom_name": "=Żółć;1"})
+    r = client.get("/api/reports/monthly.csv", params={"month": "2026-03", "employee_id": emp})
+    assert r.content.startswith(b"\xef\xbb\xbf")
+    assert 'filename="rcp_2026-03_12.csv"' in r.headers["content-disposition"]
+    lines = r.content.decode("utf-8-sig").split("\r\n")
+    assert len(lines) == 1 + 31 + 1 + 1
+    assert lines[10] == '12;"\'=Żółć;1";2026-03-10;wt;08:00 - 16:30;8:30;8,50;0:30;0,50;OK;'
+    everyone = client.get("/api/reports/monthly.csv", params={"month": "2026-03"})
+    assert everyone.content.decode("utf-8-sig").count("RAZEM") == 2
+
+
+# --- symulator i ustawienia ---------------------------------------------------------
+def test_mock_data_is_repeatable_and_kept_apart(client):
+    client.post("/api/sync")
+    configure(client, mock_mode=True)
+    assert client.get("/api/employees").json() == []
+    assert client.post("/api/sync").json()["new_punches"] > 200
+    assert client.post("/api/sync").json()["new_punches"] <= 1  # zegar mógł przejść dalej
+    configure(client, mock_mode=False)
+    assert {e["device_user_id"] for e in client.get("/api/employees").json()} == {"12", "007"}
+
+
+def test_settings_validation_and_persistence(client):
+    base = store.get().model_dump()
+    for bad in ({"device_port": 0}, {"device_ip": "1.2.3.4; rm"}, {"timezone": "Mars/X"}):
+        assert client.put("/api/settings", json={**base, **bad}).status_code == 422
+    configure(client, default_daily_norm_minutes=455)
+    assert store._load().default_daily_norm_minutes == 455
+
+
+# --- dostęp ---------------------------------------------------------------------------
+def test_authentication_and_csrf(client):
+    anonymous = TestClient(app)
+    assert anonymous.get("/api/health").status_code == 200
+    for path in ("/", "/api/employees", "/static/app.js", "/api/reports/monthly.csv?month=2026-03"):
+        assert anonymous.get(path).status_code == 401
+    assert client.get("/").status_code == 200
+    assert client.post("/api/sync", headers={"Origin": "http://evil.example"}).status_code == 403
+    assert client.post("/api/sync", headers={"Origin": "http://rcp.local"}).status_code == 200
+
+
+def test_database_models_have_no_device_passwords():
+    columns = {c.name for m in (Employee, Punch) for c in m.__table__.columns}
+    assert not any("password" in c for c in columns)

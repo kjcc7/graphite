@@ -1,0 +1,7 @@
+.env
+.venv
+data
+tests
+frontend
+__pycache__
+.pytest_cache
