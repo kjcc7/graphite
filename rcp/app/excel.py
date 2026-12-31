@@ -25,7 +25,11 @@ GREEN = PatternFill("solid", fgColor="1C3528")
 LIGHT = PatternFill("solid", fgColor="DBE7DF")
 WEEKEND = PatternFill("solid", fgColor="F3F3F0")
 WARNING = PatternFill("solid", fgColor="FDE9B8")
-LINE = Border(bottom=Side(style="thin", color="D6D3D1"))
+THIN = Side(style="thin", color="B8C4BC")
+THICK = Side(style="medium", color="1C3528")
+GRID = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
+TOTAL = Border(left=THIN, right=THIN, top=THICK, bottom=THICK)
+TEXT_COLUMNS = ("Pracownik", "Uwagi")  # do lewej, pozostałe wyśrodkowane
 HOURS = "[h]:mm"
 
 
@@ -48,6 +52,12 @@ def _sheet_name(name: str, used: set[str]) -> str:
     return candidate
 
 
+def _align(label: str) -> Alignment:
+    if label in TEXT_COLUMNS:
+        return Alignment(horizontal="left", vertical="center", indent=1, wrap_text=True)
+    return Alignment(horizontal="center", vertical="center")
+
+
 def _header(ws: Worksheet, title: str, subtitle: str, columns: list[tuple[str, int]]) -> int:
     """Pas z logo, tytuł i nagłówki tabeli. Zwraca numer pierwszego wiersza danych."""
     ws.sheet_view.showGridLines = False
@@ -65,10 +75,9 @@ def _header(ws: Worksheet, title: str, subtitle: str, columns: list[tuple[str, i
         cell = _put(ws, 6, index, label)
         cell.font = Font(name="Calibri", bold=True, color="FFFFFF")
         cell.fill = GREEN
-        text = label in ("Data", "Dzień", "Pracownik", "Uwagi")
-        cell.alignment = Alignment(horizontal="left" if text else "right", vertical="center",
-                                   indent=label == "Uwagi")
-    ws.row_dimensions[6].height = 22
+        cell.border = GRID
+        cell.alignment = _align(label)
+    ws.row_dimensions[6].height = 26
     ws.freeze_panes = "A7"
     ws.print_title_rows = "6:6"
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
@@ -90,15 +99,22 @@ def _breaks(pairs: list[dict]) -> timedelta:
     return total
 
 
-def _total_row(ws: Worksheet, row: int, columns: int) -> None:
-    for column in range(1, columns + 1):
-        ws.cell(row, column).font = Font(name="Calibri", bold=True)
-        ws.cell(row, column).fill = LIGHT
+def _style_row(ws: Worksheet, row: int, columns: list[tuple[str, int]],
+               fill: PatternFill | None = None, total: bool = False) -> None:
+    ws.row_dimensions[row].height = 24 if total else 19
+    for index, (label, _) in enumerate(columns, 1):
+        cell = ws.cell(row, index)
+        cell.border = TOTAL if total else GRID
+        cell.alignment = _align(label)
+        cell.font = Font(name="Calibri", size=12 if total else 11,
+                         bold=total or label == "Czas pracy")
+        if fill:
+            cell.fill = fill
 
 
 def _employee_sheet(ws: Worksheet, report: dict, month_label: str) -> None:
-    columns = [("Data", 13), ("Dzień", 8), ("Wejście", 11), ("Wyjście", 11), ("Przerwy", 11),
-               ("Czas pracy", 13), ("Uwagi", 42)]
+    columns = [("Data", 14), ("Dzień", 8), ("Wejście", 11), ("Wyjście", 11), ("Przerwy", 11),
+               ("Czas pracy", 13), ("Uwagi", 38)]
     row = _header(ws, report["employee"]["name"], f"Czas pracy: {month_label}", columns)
     last = len(columns)
 
@@ -120,18 +136,9 @@ def _employee_sheet(ws: Worksheet, report: dict, month_label: str) -> None:
             _put(ws, row, 6, timedelta(minutes=day["worked_minutes"]), HOURS)
         if day["manual"]:
             notes.append("Korekta ręczna")
-        _put(ws, row, last, "; ".join(notes)).alignment = Alignment(
-            wrap_text=True, vertical="top", indent=1)
-        for column in range(1, last + 1):
-            cell = ws.cell(row, column)
-            cell.border = LINE
-            if column < last:
-                cell.alignment = Alignment(horizontal="left" if column < 3 else "right",
-                                           vertical="top")
-            if day["status"] == "review":
-                cell.fill = WARNING
-            elif day["weekend"]:
-                cell.fill = WEEKEND
+        _put(ws, row, last, "; ".join(notes) or None)
+        _style_row(ws, row, columns, WARNING if day["status"] == "review"
+                   else WEEKEND if day["weekend"] else None)
         row += 1
 
     totals = report["totals"]
@@ -140,8 +147,7 @@ def _employee_sheet(ws: Worksheet, report: dict, month_label: str) -> None:
     _put(ws, row, 6, timedelta(minutes=totals["worked_minutes"]), HOURS)
     if totals["days_to_review"]:
         _put(ws, row, last, f"Dni do weryfikacji: {totals['days_to_review']}")
-        ws.cell(row, last).alignment = Alignment(indent=1)
-    _total_row(ws, row, last)
+    _style_row(ws, row, columns, LIGHT, total=True)
 
 
 def _summary_sheet(ws: Worksheet, reports: list[dict], month_label: str) -> None:
@@ -157,12 +163,11 @@ def _summary_sheet(ws: Worksheet, reports: list[dict], month_label: str) -> None
             is_time = key.endswith("minutes")
             _put(ws, row, column, timedelta(minutes=totals[key]) if is_time else totals[key],
                  HOURS if is_time else None)
-        for column in range(1, len(columns) + 1):
-            ws.cell(row, column).border = LINE
+        _style_row(ws, row, columns)
         if totals["days_to_review"]:
             ws.cell(row, len(columns)).fill = WARNING
         row += 1
-    _total_row(ws, row - 1, len(columns))
+    _style_row(ws, row - 1, columns, LIGHT, total=True)
 
 
 def to_xlsx(reports: list[dict], month: str) -> bytes:
