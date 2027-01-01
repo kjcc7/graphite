@@ -20,6 +20,7 @@ rcp/
 │   ├── sync.py           synchronizacja, deduplikacja, harmonogram w tle
 │   ├── worktime.py       parowanie odbić i liczenie czasu
 │   ├── reports.py        zestawienia i CSV
+│   ├── schedule.py       grafik pracy
 │   ├── excel.py          zestawienia XLSX z logo
 │   └── static/           panel: index.html, app.js, tailwind.css, logo.png, icon.png
 ├── frontend/             źródło stylów (potrzebne tylko przy zmianie wyglądu)
@@ -122,6 +123,8 @@ Ustawienia zapisane w panelu mają pierwszeństwo przed `.env`.
 - **Stawka godzinowa** (Pracownicy → Edytuj): kwota = czas pracy × stawka z danego dnia. Podwyżkę
   wpisuje się z datą, więc wcześniejsze dni zostają ze starą stawką. Suma miesiąca jest zaokrąglana
   raz, na końcu, i może się różnić o grosze od sumy dni. Aplikacja nie liczy podatków ani składek.
+- **Grafik** jest elastyczny: wystarczy zaznaczyć dzień, a godziny są opcjonalne. Dzień z grafiku bez żadnego odbicia trafia do weryfikacji, ale dopiero gdy po końcu
+  zmiany (bez godzin: po końcu doby) udała się synchronizacja. Grafik nie wpływa na godziny ani kwoty; liczą się tylko odbicia.
 - Czas jest liczony z sekundami i zaokrąglany w dół do minuty na dzień, więc może się różnić
   o minutę od różnicy godzin widocznych w tabeli.
 - **Zmiany po północy:** ustaw „Doba zaczyna się o godzinie”, np. 4. Jedna granica obowiązuje

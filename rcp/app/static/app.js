@@ -105,6 +105,10 @@ async function renderDashboard() {
               <td>${p.status === "review" ? statusTag("review") : p.at_work ? statusTag("in_progress") : '<span class="tag tag-muted">Po pracy</span>'}</td>
             </tr>`).join("")}</tbody>
         </table></div>` : '<p class="mt-4 text-sm text-stone-600">Nikt jeszcze się dziś nie odbił.</p>'}
+        ${d.scheduled.length ? `<h2 class="mt-6">Dziś w grafiku</h2>
+        <ul class="mt-2 divide-y divide-stone-100 text-sm">${d.scheduled.map((s) => `<li class="flex items-center justify-between gap-3 py-2">
+          <span><span class="tabular-nums">${s.hours}</span> ${esc(s.name)}${s.note ? `<span class="text-stone-600">, ${esc(s.note)}</span>` : ""}</span>
+          ${{ present: '<span class="tag tag-ok">Odbity</span>', missing: '<span class="tag tag-review">Brak odbicia</span>', waiting: '<span class="tag tag-muted">Czeka</span>' }[s.state]}</li>`).join("")}</ul>` : ""}
       </section>
 
       <section class="panel p-5">
@@ -316,7 +320,7 @@ async function reportForEmployee(month, employeeId) {
         <td class="tabular-nums">${d.pairs.map((p) => `<div class="whitespace-nowrap">${punchTime(p.start, d.date)} – ${d.status === "in_progress" && !p.end ? "trwa" : punchTime(p.end, d.date)}</div>`).join("")}</td>
         <td class="num font-medium">${d.status === "empty" ? "" : hhmm(d.worked_minutes)}</td>
         ${paid ? `<td class="num whitespace-nowrap">${zl(d.amount_grosze)}</td>` : ""}
-        <td>${statusTag(d.status)}${d.alerts.map((a) => `<div class="mt-1 text-amber-900">${esc(a)}</div>`).join("")}</td>
+        <td>${statusTag(d.status)}${d.shift?.absent ? '<span class="tag tag-muted">Nieobecność</span>' : d.shift ? `<div class="text-stone-600">grafik: ${d.shift.label}</div>` : ""}${d.alerts.map((a) => `<div class="mt-1 text-amber-900">${esc(a)}</div>`).join("")}</td>
         <td class="text-right print:hidden"><button class="btn btn-small" data-action="openDay" data-day="${d.date}" aria-label="Odbicia z dnia ${plDate(d.date)}">${d.status === "review" ? "Popraw" : "Odbicia"}</button></td>
       </tr>`).join("")}</tbody>
       <tfoot><tr class="border-t-2 border-stone-300 font-semibold"><td>Razem</td><td>Dni z odbiciami: ${t.days_worked}</td><td class="num">${hhmm(t.worked_minutes)}</td>${paid ? `<td class="num whitespace-nowrap">${zl(t.amount_grosze)}</td>` : ""}<td colspan="2">${t.days_to_review ? `Do weryfikacji: ${t.days_to_review}` : ""}</td></tr></tfoot>
@@ -443,6 +447,113 @@ actions.deletePunch = (button) => changePunch(
 actions.restorePunch = (button) => changePunch(
   () => api(`/api/punches/${button.dataset.id}/restore`, { method: "POST" }), "Przywrócono odbicie");
 
+// ---------------------------------------------------------------- grafik
+let plan = null; // ostatnio pokazany tydzień
+let lastHours = { start: null, end: null }; // podpowiedź dla kolejnej zmiany
+const WEEK = ["pn", "wt", "śr", "cz", "pt", "so", "nd"];
+const localToday = () => {
+  const now = new Date();
+  return `${currentMonth()}-${String(now.getDate()).padStart(2, "0")}`;
+};
+
+async function renderSchedule(params) {
+  const day = params.get("tydzien") || localToday();
+  plan = await api(`/api/schedule?day=${encodeURIComponent(day)}`);
+  const today = localToday();
+  const cell = (e, d, i) => {
+    const s = e.shifts[d];
+    const look = !s ? "text-stone-500 hover:bg-stone-100"
+      : s.absent ? "bg-stone-200 text-stone-700" : "bg-brand-100 font-medium text-brand-900";
+    return `<td class="p-1 ${i > 4 ? "bg-stone-50" : ""}"><button class="min-h-12 w-full rounded px-1 py-2 text-center tabular-nums ${look}"
+      data-action="editShift" data-id="${e.id}" data-day="${d}" aria-label="${esc(e.name)}, ${plDate(d)}">${!s ? '<span class="print:hidden">+</span>'
+      : s.absent ? "nieob." : s.label}${s?.note ? `<span class="block text-xs font-normal">${esc(s.note)}</span>` : ""}</button></td>`;
+  };
+  return `
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div><h1>Grafik</h1><p class="mt-1 text-stone-600">${plDate(plan.days[0])} – ${plDate(plan.days[6])}</p></div>
+      <div class="flex flex-wrap gap-2 print:hidden">
+        <a class="btn" href="#grafik?tydzien=${plan.previous}">Poprzedni</a>
+        <a class="btn" href="#grafik">Dziś</a>
+        <a class="btn" href="#grafik?tydzien=${plan.next}">Następny</a>
+        <button class="btn" data-action="copyWeek">Kopiuj poprzedni tydzień</button>
+        <a class="btn btn-primary" href="/api/schedule.xlsx?day=${plan.start}" download>Pobierz Excel</a>
+      </div>
+    </div>
+    ${plan.employees.length ? `<div class="panel mt-5 overflow-x-auto"><table class="w-full min-w-[56rem] table-fixed text-sm">
+      <thead><tr class="border-b border-stone-200"><th class="w-40">Pracownik</th>${plan.days.map((d, i) => `<th class="text-center ${d === today ? "bg-orange-100 text-stone-900" : ""}">${WEEK[i]} ${d.slice(8)}.${d.slice(5, 7)}</th>`).join("")}<th class="num w-16">Dni</th></tr></thead>
+      <tbody>${plan.employees.map((e) => `<tr class="border-b border-stone-100"><td class="break-words align-middle font-medium">${esc(e.name)}</td>
+        ${plan.days.map((d, i) => cell(e, d, i)).join("")}<td class="num align-middle">${e.days_planned || ""}</td></tr>`).join("")}</tbody>
+      <tfoot><tr class="border-t-2 border-stone-300 font-semibold"><td>Osób na zmianie</td>${plan.people.map((n) => `<td class="text-center">${n || ""}</td>`).join("")}<td class="num">${plan.people.reduce((a, b) => a + b, 0)}</td></tr></tfoot>
+    </table></div>
+    <p class="mt-2 text-sm text-stone-600 print:hidden">Dotknij pola, żeby zaznaczyć dzień pracy. Godziny są opcjonalne. Gdy ktoś miał pracować i nie odbije się ani razu, dzień trafi w raporcie do weryfikacji.</p>`
+    : '<div class="panel mt-5 p-6 text-sm">Brak pracowników. Najpierw uruchom synchronizację na Pulpicie.</div>'}`;
+}
+
+actions.copyWeek = (button) => busy(button, "Kopiuję…", async () => {
+  const { added } = await api(`/api/schedule/copy?day=${plan.start}`, { method: "POST" });
+  await refresh();
+  toast(added ? `Skopiowano dni: ${added}. Wcześniejsze wpisy zostały.` : "Nie było czego kopiować");
+});
+
+actions.editShift = (button) => {
+  const employee = plan.employees.find((e) => e.id === Number(button.dataset.id));
+  const day = button.dataset.day;
+  const shift = employee.shifts[day];
+  const hours = shift && !shift.absent ? shift : lastHours;
+  const mode = !hours.start ? "flex" : hours.end ? "range" : "from";
+  dialog.innerHTML = `
+    <form class="space-y-4 p-6">
+      <div><h2 class="text-lg">${esc(employee.name)}</h2><p class="text-sm text-stone-600">${WEEK[plan.days.indexOf(day)]}, ${plDate(day)}</p></div>
+      <div id="g-hours" class="grid grid-cols-2 gap-3">
+        <div class="col-span-2"><label class="label" for="g-mode">Godziny</label><select class="field" id="g-mode">
+          ${[["flex", "Elastyczne (sam dzień)"], ["from", "Od godziny"], ["range", "Od – do"]].map(([v, t]) => `<option value="${v}" ${v === mode ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+        <div id="g-start-box"><label class="label" for="g-start">Od</label><input class="field" type="time" id="g-start" value="${hours.start || "10:00"}"></div>
+        <div id="g-end-box"><label class="label" for="g-end">Do</label><input class="field" type="time" id="g-end" value="${hours.end || "18:00"}"></div>
+        <p id="g-hint" class="hint col-span-2">Koniec po północy wpisz normalnie, np. 16:00 do 01:00.</p>
+      </div>
+      <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="g-absent" ${shift?.absent ? "checked" : ""}> Nieobecność (bez ostrzeżenia o braku odbić)</label>
+      <div><label class="label" for="g-note">Notatka (opcjonalnie)</label><input class="field" id="g-note" maxlength="60" placeholder="np. kuchnia" value="${esc(shift?.note ?? "")}"></div>
+      <fieldset><legend class="label">Ustaw w dniach</legend><div class="flex flex-wrap gap-x-4 gap-y-2">
+        ${plan.days.map((d, i) => `<label class="flex items-center gap-1 text-sm"><input type="checkbox" name="day" value="${d}" ${d === day ? "checked" : ""}>${WEEK[i]}${employee.shifts[d] && d !== day ? " (zajęte)" : ""}</label>`).join("")}</div></fieldset>
+      <div class="flex justify-end gap-2">${shift ? '<button type="button" class="btn btn-danger mr-auto" id="g-delete">Usuń z grafiku</button>' : ""}
+        <button type="button" class="btn" data-action="closeDialog">Anuluj</button><button class="btn btn-primary">Zapisz</button></div>
+    </form>`;
+  const finish = async (request, message) => {
+    try {
+      await request;
+      dialog.close();
+      await refresh();
+      toast(message);
+    } catch (error) { toast(error.message, true); }
+  };
+  const absent = $("#g-absent");
+  const hoursMode = $("#g-mode");
+  const toggle = () => {
+    $("#g-hours").hidden = absent.checked;
+    $("#g-start-box").hidden = hoursMode.value === "flex";
+    $("#g-end-box").hidden = $("#g-hint").hidden = hoursMode.value !== "range";
+  };
+  absent.onchange = hoursMode.onchange = toggle;
+  toggle();
+  if (shift) {
+    $("#g-delete").onclick = () => finish(
+      api(`/api/schedule?employee_id=${employee.id}&day=${day}`, { method: "DELETE" }), "Usunięto z grafiku");
+  }
+  $("form", dialog).onsubmit = (event) => {
+    event.preventDefault();
+    const days = [...dialog.querySelectorAll("[name=day]:checked")].map((el) => el.value);
+    if (!days.length) return toast("Zaznacz co najmniej jeden dzień", true);
+    const start = hoursMode.value === "flex" ? null : $("#g-start").value.slice(0, 5);
+    const end = hoursMode.value === "range" ? $("#g-end").value.slice(0, 5) : null;
+    if (!absent.checked && (start === "" || end === "")) return toast("Wpisz godzinę", true);
+    if (!absent.checked) lastHours = { start, end };
+    finish(api("/api/schedule", { method: "PUT", body: {
+      employee_id: employee.id, days, start, end, absent: absent.checked, note: $("#g-note").value,
+    } }), "Zapisano grafik");
+  };
+  dialog.showModal();
+};
+
 // ---------------------------------------------------------------- ustawienia
 const input = (name, label, attrs, hint = "") => `<div>
   <label class="label" for="s-${name}">${label}</label>
@@ -545,7 +656,7 @@ actions.setTime = (button) => {
 };
 
 // ---------------------------------------------------------------- nawigacja
-const pages = { pulpit: renderDashboard, raport: renderReport, pracownicy: renderEmployees, ustawienia: renderSettings };
+const pages = { pulpit: renderDashboard, raport: renderReport, grafik: renderSchedule, pracownicy: renderEmployees, ustawienia: renderSettings };
 let renderId = 0;
 
 function route() {

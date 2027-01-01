@@ -44,6 +44,22 @@ class HourlyRate(Base):
     grosze: Mapped[int] = mapped_column(Integer)
 
 
+class Shift(Base):
+    """Zaplanowany dzień pracy. Godziny są opcjonalne (grafik elastyczny):
+    brak obu = sam dzień, tylko start = „od”. end_minute <= start_minute to koniec nazajutrz."""
+
+    __tablename__ = "shifts"
+    __table_args__ = (UniqueConstraint("employee_id", "day", name="uq_shift_day"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"))
+    day: Mapped[date] = mapped_column(Date, index=True)
+    start_minute: Mapped[int | None] = mapped_column(Integer)
+    end_minute: Mapped[int | None] = mapped_column(Integer)
+    absent: Mapped[bool] = mapped_column(Boolean, default=False)
+    note: Mapped[str] = mapped_column(String(60), default="")
+
+
 class Punch(Base):
     """Jedno odbicie.
 

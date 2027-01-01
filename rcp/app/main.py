@@ -21,11 +21,12 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from . import excel, reports, sync
+from . import excel, reports, schedule, sync
 from .config import ADMIN_PASSWORD, ADMIN_USER, Settings, store
 from .database import get_db
 from .device import DeviceError
-from .models import Employee, HourlyRate, Punch, PunchAudit, SyncLog
+from .models import Employee, HourlyRate, Punch, PunchAudit, Shift, SyncLog
+from .worktime import workday
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -116,6 +117,9 @@ def dashboard(db: Db):
         "last_ok_sync": _log_dict(last_ok),
         "sync_logs": [_log_dict(entry) for entry in logs],
         "active_employees": len(db.scalars(select(Employee.id).where(Employee.active)).all()),
+        "scheduled": schedule.today_rows(
+            db, settings, workday(settings.now(), settings.day_start_hour),
+            {p["employee_id"] for p in present}),
         "present": present,
         "present_count": len(present),
         "at_work_count": sum(p["at_work"] for p in present),
@@ -278,6 +282,72 @@ def _valid(month: str) -> str:
     except ValueError as exc:
         raise HTTPException(422, "Nieprawidłowy miesiąc") from exc
     return month
+
+
+# --- grafik ------------------------------------------------------------------------
+Clock = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+
+
+class ShiftIn(BaseModel):
+    employee_id: int
+    days: list[date] = Field(min_length=1, max_length=31)
+    start: Clock | None = None  # None = godziny elastyczne
+    end: Clock | None = None
+    absent: bool = False
+    note: str = Field("", max_length=60)
+
+
+@app.get("/api/schedule")
+def get_schedule(day: date, db: Db):
+    return schedule.week(db, _plan_day(day))
+
+
+@app.get("/api/schedule.xlsx")
+def schedule_xlsx(day: date, db: Db):
+    data = schedule.week(db, _plan_day(day))
+    return _attachment(excel.schedule_xlsx(data), excel.MEDIA_TYPE, f"grafik_{data['start']}.xlsx")
+
+
+@app.put("/api/schedule")
+def set_shifts(body: ShiftIn, db: Db):
+    _employee(db, body.employee_id)
+    start = schedule.parse_time(body.start) if body.start and not body.absent else None
+    end = schedule.parse_time(body.end) if body.end and not body.absent else None
+    if start is None and end is not None:
+        raise HTTPException(422, "Podaj też godzinę rozpoczęcia")
+    if start is not None and start == end:
+        raise HTTPException(422, "Początek i koniec zmiany nie mogą być takie same")
+    for day in sorted({_plan_day(d) for d in body.days}):
+        shift = db.scalar(select(Shift).where(Shift.employee_id == body.employee_id, Shift.day == day))
+        if shift is None:
+            shift = Shift(employee_id=body.employee_id, day=day)
+            db.add(shift)
+        shift.start_minute, shift.end_minute = start, end
+        shift.absent, shift.note = body.absent, body.note.strip()
+    db.commit()
+    return {"ok": True}
+
+
+@app.delete("/api/schedule")
+def delete_shift(employee_id: int, day: date, db: Db):
+    shift = db.scalar(select(Shift).where(Shift.employee_id == employee_id, Shift.day == day))
+    if shift:
+        db.delete(shift)
+        db.commit()
+    return {"ok": True}
+
+
+@app.post("/api/schedule/copy")
+def copy_schedule(day: date, db: Db):
+    added = schedule.copy_previous_week(db, _plan_day(day))
+    db.commit()
+    return {"added": added}
+
+
+def _plan_day(day: date) -> date:
+    if not 2000 <= day.year <= 2100:
+        raise HTTPException(422, "Data poza zakresem")
+    return day
 
 
 # --- korekty odbić --------------------------------------------------------------

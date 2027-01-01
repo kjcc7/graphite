@@ -11,7 +11,7 @@ from app import device, sync
 from app.config import Settings, store
 from app.database import open_session
 from app.main import app
-from app.models import Base, Employee, Punch
+from app.models import Base, Employee, Punch, SyncLog
 
 from .fake_device import FakeDevice
 
@@ -341,3 +341,100 @@ def test_amounts_in_excel_and_csv(client):
     lines = [x for x in csv.content.decode("utf-8-sig").split("\r\n") if x]
     assert any(";8:30;8,50;267,75;OK;" in x for x in lines)
     assert {x.count(";") for x in lines} == {9}
+
+
+# --- grafik --------------------------------------------------------------------------------
+def plan(client, employee_id, days, start=None, end=None, **extra):
+    return client.put("/api/schedule", json={
+        "employee_id": employee_id, "days": days, "start": start, "end": end, **extra})
+
+
+def week(client, day="2026-03-11"):
+    return client.get("/api/schedule", params={"day": day}).json()
+
+
+def test_schedule_week_edit_and_copy(client):
+    client.post("/api/sync")
+    a, b = employee(client, "12")["id"], employee(client, "007")["id"]
+    assert plan(client, a, ["2026-03-09", "2026-03-10"], "16:00", "01:00", note="bar").status_code == 200
+    plan(client, a, ["2026-03-10"], "08:00", "12:00")  # nadpisuje, nie dubluje
+    plan(client, b, ["2026-03-09"], absent=True)
+    data = week(client)
+    assert data["start"] == "2026-03-09" and data["people"] == [1, 1, 0, 0, 0, 0, 0]
+    row = next(e for e in data["employees"] if e["id"] == a)
+    assert row["days_planned"] == 2
+    assert row["shifts"]["2026-03-09"]["label"] == "16:00–01:00"
+    plan(client, a, ["2026-03-16"], "09:00", "10:00")
+    copied = client.post("/api/schedule/copy", params={"day": "2026-03-18"}).json()
+    assert copied == {"added": 1}  # zajęte pole i nieobecność pominięte
+    row = next(e for e in week(client, "2026-03-16")["employees"] if e["id"] == a)
+    assert row["shifts"]["2026-03-16"]["start"] == "09:00"
+    client.delete("/api/schedule", params={"employee_id": a, "day": "2026-03-16"})
+    row = next(e for e in week(client, "2026-03-16")["employees"] if e["id"] == a)
+    assert list(row["shifts"]) == ["2026-03-17"]
+
+
+def test_schedule_validation(client):
+    client.post("/api/sync")
+    a = employee(client, "12")["id"]
+    assert plan(client, a, ["2026-03-09"], None, "18:00").status_code == 422
+    assert plan(client, a, ["2026-03-09"], "25:00").status_code == 422
+    assert plan(client, a, ["2026-03-09"], "10:00", "10:00").status_code == 422
+    assert plan(client, a, []).status_code == 422
+    assert plan(client, 9999, ["2026-03-09"]).status_code == 404
+
+
+def test_planned_day_without_punches_needs_review(client, terminal):
+    client.post("/api/sync")
+    a = employee(client, "12")["id"]
+    set_rate(client, a, 3000, "2026-01-01")
+    plan(client, a, ["2026-03-10", "2026-03-12"])  # elastycznie, bez godzin
+    r = report(client)
+    day = r["days"][11]
+    assert day["status"] == "review" and day["alerts"] == ["Brak odbić, w grafiku: pracuje"]
+    assert day["amount_grosze"] is None
+    assert r["days"][9]["status"] == "ok"
+    assert (r["totals"]["days_worked"], r["totals"]["days_to_review"]) == (1, 1)
+    plan(client, a, ["2026-03-12"], absent=True)
+    assert report(client)["totals"]["days_to_review"] == 0
+
+
+def test_no_absence_alarm_until_clock_was_read(client, terminal):
+    client.post("/api/sync")
+    a = employee(client, "12")["id"]
+    today = store.get().now().date()
+    tomorrow = today + timedelta(days=1)
+    plan(client, a, [tomorrow.isoformat()])
+    days = report(client, month=f"{tomorrow:%Y-%m}")["days"]
+    assert days[tomorrow.day - 1]["status"] == "empty"
+    plan(client, a, ["2026-03-12"])
+    with open_session(False) as db:  # ostatni udany odczyt sprzed zmiany
+        for entry in db.query(SyncLog):
+            entry.finished_at = datetime(2026, 3, 12, 20)
+        db.commit()
+    assert report(client)["days"][11]["status"] == "empty"
+
+
+def test_dashboard_shows_who_is_scheduled(client):
+    client.post("/api/sync")
+    a = employee(client, "12")["id"]
+    today = store.get().now().date().isoformat()
+    plan(client, a, [today], "00:00", "23:59")
+    rows = client.get("/api/dashboard").json()["scheduled"]
+    assert [(r["employee_id"], r["hours"]) for r in rows] == [(a, "00:00–23:59")]
+    plan(client, a, [today])
+    row = client.get("/api/dashboard").json()["scheduled"][0]
+    assert (row["hours"], row["state"]) == ("pracuje", "waiting")  # bez godzin nie ma spóźnień
+
+
+def test_schedule_excel(client):
+    client.post("/api/sync")
+    a = employee(client, "12")["id"]
+    plan(client, a, ["2026-03-10"], "10:00", note="kuchnia")
+    r = client.get("/api/schedule.xlsx", params={"day": "2026-03-10"})
+    ws = load_workbook(BytesIO(r.content)).active
+    assert ws["C6"].value == "wt 10.03" and ws["C8"].value == "od 10:00\nkuchnia"
+    assert ws["I8"].value == 1
+    sheet = workbook(client, employee_id=a).active
+    assert [c.value for c in sheet[6]][-2:] == ["Grafik", "Uwagi"]
+    assert sheet["G16"].value == "od 10:00"

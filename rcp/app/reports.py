@@ -10,8 +10,9 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import schedule
 from .config import Settings
-from .models import Employee, Punch
+from .models import Employee, Punch, Shift
 from .worktime import DayResult, analyze_day, is_at_work, rate_on, to_grosze, workday
 
 WEEKDAYS = ["pn", "wt", "śr", "cz", "pt", "so", "nd"]
@@ -91,6 +92,7 @@ def employee_dict(employee: Employee, settings: Settings) -> dict:
 def _monthly(
     employee: Employee, settings: Settings, first: date, end: date,
     grouped: dict[tuple[int, date], list[Punch]],
+    shifts: dict[tuple[int, date], Shift], synced_until: datetime | None,
 ) -> dict:
     days = []
     rates = _rates(employee)
@@ -101,9 +103,14 @@ def _monthly(
         day = first + timedelta(days=offset)
         punches = grouped.get((employee.id, day), [])
         result = analyze(punches, employee, settings, day)
+        shift = shifts.get((employee.id, day))
+        if (shift and not shift.absent and not result.pairs
+                and synced_until and synced_until > schedule.ends_at(shift, settings.day_start_hour)):
+            result.status = "review"
+            result.alerts.append(f"Brak odbić, w grafiku: {schedule.hours_label(shift)}")
         rate = rate_on(rates, day)
         amount = None
-        if rate is not None and result.status != "empty":
+        if rate is not None and result.pairs:
             amount = to_grosze(result.worked_minutes * rate)
             earned += result.worked_minutes * rate
             if rate not in used_rates:
@@ -122,12 +129,13 @@ def _monthly(
             "punches": list(by_id.values()),
             "worked_minutes": result.worked_minutes,
             "amount_grosze": amount,
+            "shift": schedule.shift_dict(shift) if shift else None,
             "status": result.status,
             "alerts": result.alerts,
             "manual": any(p.edited or p.deleted or p.source == "manual" for p in punches),
         })
         totals["worked_minutes"] += result.worked_minutes
-        totals["days_worked"] += result.status != "empty"
+        totals["days_worked"] += bool(result.pairs)
         totals["days_to_review"] += result.status == "review"
     totals["amount_grosze"] = to_grosze(earned) if rates else None
     return {
@@ -142,17 +150,19 @@ def _monthly(
 def monthly_report(db: Session, settings: Settings, employee: Employee, month: str) -> dict:
     first, end = month_bounds(month)
     return _monthly(employee, settings, first, end,
-                    load_punches(db, settings, first, end, employee.id))
+                    load_punches(db, settings, first, end, employee.id),
+                    schedule.load(db, first, end, employee.id), schedule.synced_until(db))
 
 
 def all_reports(db: Session, settings: Settings, month: str) -> list[dict]:
     """Raporty aktywnych pracowników oraz nieaktywnych, którzy w tym miesiącu pracowali."""
     first, end = month_bounds(month)
     grouped = load_punches(db, settings, first, end)
+    shifts, known = schedule.load(db, first, end), schedule.synced_until(db)
     with_punches = {employee_id for employee_id, _ in grouped}
     employees = [e for e in db.scalars(select(Employee)) if e.active or e.id in with_punches]
     employees.sort(key=lambda e: e.name.casefold())
-    return [_monthly(e, settings, first, end, grouped) for e in employees]
+    return [_monthly(e, settings, first, end, grouped, shifts, known) for e in employees]
 
 
 def presence(db: Session, settings: Settings) -> list[dict]:
@@ -224,6 +234,8 @@ def to_csv(reports: list[dict]) -> bytes:
             notes = list(day["alerts"])
             if day["manual"]:
                 notes.append("Korekta ręczna")
+            if day["shift"] and day["shift"]["absent"]:
+                notes.append("Nieobecność w grafiku")
             spans = ", ".join(
                 f"{_clock(p['start'], day['date'])} - {_clock(p['end'], day['date'])}"
                 for p in day["pairs"]

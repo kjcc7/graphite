@@ -16,7 +16,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
-from .reports import has_amounts, money
+from .reports import WEEKDAYS, has_amounts, money
 
 MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 LOGO = Path(__file__).parent / "static" / "logo.png"
@@ -125,8 +125,10 @@ def _rates_label(rates: list[int]) -> str:
 
 def _employee_sheet(ws: Worksheet, report: dict, month_label: str) -> None:
     paid = report["totals"]["amount_grosze"] is not None
+    planned = any(d["shift"] for d in report["days"])
     columns = [("Data", 14), ("Dzień", 8), ("Wejście", 11), ("Wyjście", 11), ("Przerwy", 11),
-               ("Czas pracy", 13), *([("Kwota", 14)] if paid else []), ("Uwagi", 38)]
+               ("Czas pracy", 13), *([("Kwota", 14)] if paid else []),
+               *([("Grafik", 14)] if planned else []), ("Uwagi", 38)]
     subtitle = f"Czas pracy: {month_label}"
     if report["month_rates"]:
         subtitle += f", stawka za godzinę: {_rates_label(report['month_rates'])}"
@@ -151,6 +153,9 @@ def _employee_sheet(ws: Worksheet, report: dict, month_label: str) -> None:
             _put(ws, row, 6, timedelta(minutes=day["worked_minutes"]), HOURS)
             if paid:
                 _put(ws, row, 7, _zl(day["amount_grosze"]), MONEY)
+        shift = day["shift"]
+        if shift:
+            _put(ws, row, last - 1, shift["label"])
         if day["manual"]:
             notes.append("Korekta ręczna")
         _put(ws, row, last, "; ".join(notes) or None)
@@ -194,6 +199,48 @@ def _summary_sheet(ws: Worksheet, reports: list[dict], month_label: str) -> None
     _style_row(ws, row - 1, columns, LIGHT, total=True)
 
 
+def _save(book: Workbook) -> bytes:
+    buffer = io.BytesIO()
+    book.save(buffer)
+    return buffer.getvalue()
+
+
+def schedule_xlsx(week: dict) -> bytes:
+    """Grafik tygodnia na jednej poziomej stronie A4, do powieszenia w lokalu."""
+    days = [date.fromisoformat(d) for d in week["days"]]
+    book = Workbook()
+    ws = book.active
+    ws.title = "Grafik"
+    columns = [("Pracownik", 28), *((f"{WEEKDAYS[d.weekday()]} {d:%d.%m}", 14) for d in days),
+               ("Dni", 9)]
+    row = _header(ws, "Grafik pracy", f"{days[0]:%d.%m.%Y} – {days[-1]:%d.%m.%Y}", columns)
+    ws.page_setup.orientation = "landscape"
+    for employee in week["employees"]:
+        tall = False
+        _put(ws, row, 1, employee["name"])
+        for column, day in enumerate(week["days"], 2):
+            shift = employee["shifts"].get(day)
+            if shift:
+                text = shift["label"]
+                tall = tall or bool(shift["note"])
+                _put(ws, row, column, f"{text}\n{shift['note']}" if shift["note"] else text)
+        _put(ws, row, 9, employee["days_planned"])
+        _style_row(ws, row, columns)
+        for column, day in enumerate(days, 2):
+            cell = ws.cell(row, column)
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            if day.weekday() >= 5:
+                cell.fill = WEEKEND
+        ws.row_dimensions[row].height = 36 if tall else 24
+        row += 1
+    _put(ws, row, 1, "Osób na zmianie")
+    for column, people in enumerate(week["people"], 2):
+        _put(ws, row, column, people)
+    _put(ws, row, 9, sum(week["people"]))
+    _style_row(ws, row, columns, LIGHT, total=True)
+    return _save(book)
+
+
 def to_xlsx(reports: list[dict], month: str) -> bytes:
     year, number = month.split("-")
     month_label = f"{MONTHS[int(number) - 1]} {year}"
@@ -207,6 +254,4 @@ def to_xlsx(reports: list[dict], month: str) -> bytes:
         ws = first if len(reports) == 1 else book.create_sheet()
         ws.title = _sheet_name(report["employee"]["name"], used)
         _employee_sheet(ws, report, month_label)
-    buffer = io.BytesIO()
-    book.save(buffer)
-    return buffer.getvalue()
+    return _save(book)
