@@ -21,11 +21,11 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from . import excel, reports, schedule, sync
+from . import excel, portal, reports, schedule, sync
 from .config import ADMIN_PASSWORD, ADMIN_USER, Settings, store
 from .database import get_db
 from .device import DeviceError
-from .models import Employee, HourlyRate, Punch, PunchAudit, Shift, SyncLog
+from .models import Employee, EmployeePin, HourlyRate, Punch, PunchAudit, Shift, SyncLog
 from .worktime import workday
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -67,20 +67,24 @@ def _cross_site(request: Request) -> bool:
     return bool(origin) and urlsplit(origin).netloc != request.headers.get("host")
 
 
-# iPad pobiera ikonę ekranu początkowego bez hasła.
-PUBLIC_PATHS = {"/api/health", "/static/icon.png"}
+# Bez hasła administratora: ikona ekranu początkowego i strona pracownika (ma własne logowanie).
+PUBLIC_PATHS = {
+    "/api/health", "/static/icon.png", "/static/logo.png", "/static/tailwind.css",
+    "/moje", "/static/moje.js",
+    "/api/moje/login", "/api/moje/logout", "/api/moje/godziny",
+}
 
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
+    if _cross_site(request):
+        return JSONResponse({"detail": "Żądanie z obcej strony odrzucone"}, 403)
     if request.url.path not in PUBLIC_PATHS:
         if not _authorized(request):
             if "authorization" in request.headers:
                 await asyncio.sleep(1)  # spowalnia zgadywanie hasła
             return Response("Wymagane logowanie", 401,
                             {"WWW-Authenticate": 'Basic realm="RCP", charset="UTF-8"'})
-        if _cross_site(request):
-            return JSONResponse({"detail": "Żądanie z obcej strony odrzucone"}, 403)
     response = await call_next(request)
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'"
@@ -180,7 +184,9 @@ def _employee(db: Session, employee_id: int) -> Employee:
 @app.get("/api/employees")
 def list_employees(db: Db):
     settings = store.get()
-    rows = [reports.employee_dict(e, settings) for e in db.scalars(select(Employee))]
+    with_pin = set(db.scalars(select(EmployeePin.employee_id)))
+    rows = [{**reports.employee_dict(e, settings), "has_pin": e.id in with_pin}
+            for e in db.scalars(select(Employee))]
     return sorted(rows, key=lambda r: (not r["active"], r["name"].casefold()))
 
 
@@ -194,6 +200,21 @@ def update_employee(employee_id: int, patch: EmployeePatch, db: Db):
         employee.active = changes["active"]
     db.commit()
     return reports.employee_dict(employee, store.get())
+
+
+@app.post("/api/employees/{employee_id}/pin")
+def assign_pin(employee_id: int, db: Db):
+    """Nadaje nowy PIN do strony /moje. Jest widoczny tylko w tej odpowiedzi."""
+    pin = portal.assign_pin(db, _employee(db, employee_id).id)
+    db.commit()
+    return {"pin": pin}
+
+
+@app.delete("/api/employees/{employee_id}/pin")
+def revoke_pin(employee_id: int, db: Db):
+    portal.revoke(db, _employee(db, employee_id).id)
+    db.commit()
+    return {"ok": True}
 
 
 class RateIn(BaseModel):
@@ -487,4 +508,10 @@ def index():
     return FileResponse(STATIC / "index.html")
 
 
+@app.get("/moje", include_in_schema=False)
+def employee_page():
+    return FileResponse(STATIC / "moje.html")
+
+
+app.include_router(portal.router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

@@ -60,6 +60,24 @@ class Shift(Base):
     note: Mapped[str] = mapped_column(String(60), default="")
 
 
+class EmployeePin(Base):
+    """Dostęp pracownika do strony /moje. Brak wiersza = brak dostępu."""
+
+    __tablename__ = "employee_pins"
+
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), primary_key=True)
+    salt: Mapped[str] = mapped_column(String(32))
+    pin_hash: Mapped[str] = mapped_column(String(128))
+
+
+class PortalSession(Base):
+    __tablename__ = "portal_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class Punch(Base):
     """Jedno odbicie.
 

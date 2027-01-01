@@ -212,6 +212,13 @@ actions.editEmployee = async (button) => {
           <span>${zl(r.grosze)} ${i ? `od ${plDate(r.valid_from)}` : "(pierwsza stawka)"}</span>
           <button type="button" class="btn btn-small btn-danger" data-action="deleteRate" data-id="${employee.id}" data-rate="${r.id}">Usuń</button></li>`).join("")}</ul>` : ""}
       </fieldset>
+      <div class="rounded-md bg-stone-100 p-4 text-sm">
+        <p class="font-medium">Podgląd własnych godzin</p>
+        <p class="hint">Pracownik wchodzi na <span class="break-all font-medium">${esc(location.origin)}/moje</span>, numer ${esc(employee.device_user_id)}. Widzi tylko swoje godziny i grafik, bez stawki i kwot.</p>
+        <p id="pin-result" class="mt-2" aria-live="polite">${employee.has_pin ? "PIN jest nadany." : "Brak dostępu."}</p>
+        <div class="mt-3 flex flex-wrap gap-2"><button type="button" class="btn btn-small" data-action="assignPin" data-id="${employee.id}">${employee.has_pin ? "Nadaj nowy PIN" : "Nadaj PIN"}</button>
+          <button type="button" class="btn btn-small btn-danger" id="pin-revoke" data-action="revokePin" data-id="${employee.id}" ${employee.has_pin ? "" : "hidden"}>Odbierz dostęp</button></div>
+      </div>
       <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="e-active" ${employee.active ? "checked" : ""}> Aktywny (widoczny w zestawieniach)</label>
       <div class="flex justify-end gap-2"><button type="button" class="btn" data-action="closeDialog">Anuluj</button>
         <button class="btn btn-primary">Zapisz</button></div>
@@ -249,6 +256,16 @@ actions.deleteRate = async (button) => {
     toast("Usunięto stawkę");
   } catch (error) { toast(error.message, true); }
 };
+actions.assignPin = (button) => busy(button, "Nadaję…", async () => {
+  const { pin } = await api(`/api/employees/${button.dataset.id}/pin`, { method: "POST" });
+  $("#pin-result").innerHTML = `PIN: <span class="text-2xl font-semibold tabular-nums tracking-widest">${esc(pin)}</span><br>Zapisz go teraz, później nie da się go odczytać. Poprzedni PIN już nie działa.`;
+  $("#pin-revoke").hidden = false;
+});
+actions.revokePin = (button) => busy(button, "Odbieram…", async () => {
+  await api(`/api/employees/${button.dataset.id}/pin`, { method: "DELETE" });
+  $("#pin-result").textContent = "Brak dostępu.";
+  button.hidden = true;
+});
 actions.closeDialog = () => dialog.close();
 
 // ---------------------------------------------------------------- raport

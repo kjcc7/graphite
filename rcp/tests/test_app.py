@@ -7,11 +7,11 @@ import pytest
 from openpyxl import load_workbook
 from fastapi.testclient import TestClient
 
-from app import device, sync
+from app import device, portal, sync
 from app.config import Settings, store
 from app.database import open_session
 from app.main import app
-from app.models import Base, Employee, Punch, SyncLog
+from app.models import Base, Employee, EmployeePin, PortalSession, Punch, SyncLog
 
 from .fake_device import FakeDevice
 
@@ -438,3 +438,94 @@ def test_schedule_excel(client):
     sheet = workbook(client, employee_id=a).active
     assert [c.value for c in sheet[6]][-2:] == ["Grafik", "Uwagi"]
     assert sheet["G16"].value == "od 10:00"
+
+
+# --- strona pracownika /moje ------------------------------------------------------------------
+@pytest.fixture
+def worker(client):
+    """Przeglądarka pracownika: bez hasła administratora."""
+    portal._failures.clear()
+    client.post("/api/sync")
+    return TestClient(app, base_url="http://rcp.local")
+
+
+def give_pin(client, user_id="12"):
+    return client.post(f"/api/employees/{employee(client, user_id)['id']}/pin").json()["pin"]
+
+
+def login(worker, number, pin):
+    return worker.post("/api/moje/login", json={"number": number, "pin": pin})
+
+
+def mine(worker):
+    return worker.get("/api/moje/godziny", params={"month": "2026-03"})
+
+
+def test_worker_sees_only_own_hours(client, worker):
+    emp = employee(client, "12")["id"]
+    set_rate(client, emp, 3000, "2026-01-01")
+    plan(client, emp, ["2026-03-20"], note="bar")
+    assert worker.get("/moje").status_code == 200
+    assert mine(worker).status_code == 401
+    assert login(worker, "12", "000000").status_code == 401  # dostęp nienadany
+    pin = give_pin(client)
+    assert employee(client, "12")["has_pin"] and not employee(client, "007")["has_pin"]
+    assert login(worker, "12", pin).status_code == 200
+    r = mine(worker)
+    data = r.json()
+    assert data["name"] == "Łucja Żak" and data["totals"]["worked_minutes"] == 510
+    assert data["days"][19]["shift"] == {"label": "pracuje", "absent": False, "note": "bar"}
+    for secret in ("grosze", "rate", "amount", "Pracownik 007", "punch_code"):
+        assert secret not in r.text
+    # cudzy numer w zapytaniu niczego nie zmienia, a panel administratora jest zamknięty
+    other = worker.get("/api/moje/godziny", params={
+        "month": "2026-03", "employee_id": employee(client, "007")["id"]})
+    assert other.json()["name"] == "Łucja Żak"
+    for path in ("/", "/api/employees", "/api/dashboard", "/api/schedule?day=2026-03-10",
+                 "/api/moje/", "/api/moje/../employees", "/static/app.js"):
+        assert worker.get(path).status_code == 401, path
+    assert worker.post("/api/punches", json={}).status_code == 401
+
+
+def test_worker_access_can_be_revoked(client, worker):
+    emp = employee(client, "12")["id"]
+    old = give_pin(client)
+    login(worker, "12", old)
+    new = give_pin(client)  # nowy PIN wylogowuje stare urządzenia
+    assert mine(worker).status_code == 401
+    assert old == new or login(worker, "12", old).status_code == 401
+    assert login(worker, "12", new).status_code == 200
+    client.patch(f"/api/employees/{emp}", json={"active": False})
+    assert mine(worker).status_code == 401 and login(worker, "12", new).status_code == 401
+    client.patch(f"/api/employees/{emp}", json={"active": True})
+    assert mine(worker).status_code == 200
+    client.delete(f"/api/employees/{emp}/pin")
+    assert mine(worker).status_code == 401
+
+
+def test_worker_logout_and_expiry(client, worker):
+    pin = give_pin(client)
+    login(worker, "12", pin)
+    token = worker.cookies.get("rcp_moje")
+    worker.post("/api/moje/logout")
+    worker.cookies.set("rcp_moje", token, path="/api/moje")
+    assert mine(worker).status_code == 401  # skradzione ciasteczko po wylogowaniu nie działa
+    worker.cookies.clear()
+    login(worker, "12", pin)
+    with open_session(False) as db:
+        db.query(PortalSession).update({"expires_at": datetime(2020, 1, 1)})
+        db.commit()
+    assert mine(worker).status_code == 401
+
+
+def test_pin_guessing_is_limited(client, worker):
+    pin = give_pin(client)
+    wrong = "111111" if pin != "111111" else "222222"
+    assert [login(worker, "12", wrong).status_code for _ in range(6)] == [401] * 5 + [429]
+    assert login(worker, "12", pin).status_code == 429  # nawet dobry PIN czeka
+    assert login(worker, "12", give_pin(client)).status_code == 200  # nowy PIN zdejmuje blokadę
+    evil = worker.post("/api/moje/login", json={"number": "12", "pin": pin},
+                       headers={"Origin": "http://evil.example"})
+    assert evil.status_code == 403
+    with open_session(False) as db:
+        assert pin not in str([vars(p) for p in db.query(EmployeePin)])
