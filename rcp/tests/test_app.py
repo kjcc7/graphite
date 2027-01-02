@@ -549,3 +549,23 @@ def test_pin_guessing_is_limited(client, worker):
     assert evil.status_code == 403
     with open_session(False) as db:
         assert pin not in str([vars(p) for p in db.query(EmployeePin)])
+
+
+def test_public_port_serves_only_employee_page(client):
+    from app.public import app as public_app
+
+    portal._failures.clear()
+    client.post("/api/sync")
+    pin = give_pin(client)
+    assert len(pin) == 8
+    web = TestClient(public_app, base_url="https://rsp.example.ts.net")
+    assert web.get("/").url.path == "/moje"
+    for path in ("/static/moje.js", "/static/tailwind.css", "/static/logo.png", "/static/icon.png"):
+        assert web.get(path).status_code == 200
+    r = web.post("/api/moje/login", json={"number": "12", "pin": pin},
+                 headers={"Origin": "https://rsp.example.ts.net"})
+    assert r.status_code == 200 and mine(web).json()["name"] == "Łucja Żak"
+    for path in ("/api/employees", "/api/dashboard", "/api/settings", "/static/app.js", "/docs",
+                 "/openapi.json", "/static/../api/employees", "/moje/", "//api/employees"):
+        assert web.get(path, auth=AUTH).status_code == 404, path
+    assert web.post("/api/sync", auth=AUTH).status_code == 404

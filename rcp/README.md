@@ -20,6 +20,7 @@ rcp/
 │   ├── sync.py           synchronizacja, deduplikacja, harmonogram w tle
 │   ├── worktime.py       parowanie odbić i liczenie czasu
 │   ├── reports.py        zestawienia i CSV
+│   ├── public.py         osobny port tylko ze stroną /moje
 │   ├── portal.py         strona pracownika /moje
 │   ├── schedule.py       grafik pracy
 │   ├── excel.py          zestawienia XLSX z logo
@@ -103,6 +104,10 @@ i zapisane w `data/admin_password.txt` (w Dockerze: `docker compose exec rcp cat
 **Pracownicy** mają osobną stronę `http://ADRES:8000/moje`: logują się numerem z zegara i PIN-em
 (Pracownicy → Edytuj → Nadaj PIN). Widzą tylko własne godziny i grafik, bez stawek i bez możliwości
 zmian. Po 5 błędnych próbach logowanie tej osoby jest wstrzymane na 15 minut.
+
+**Strona pracownika z internetu:** `tailscale funnel --bg 8001` daje publiczny adres HTTPS. Port 8001
+zawiera wyłącznie `/moje`; panelu administratora tam nie ma. Nigdy nie wystawiaj tak portu 8000.
+Wyłączenie: `tailscale funnel reset`.
 
 Panel działa po zwykłym HTTP. Nie przekierowuj jego portu do internetu; dostęp zdalny zrób przez VPN.
 

@@ -46,7 +46,7 @@ def _hash_token(token: str) -> str:
 def assign_pin(db: Session, employee_id: int) -> str:
     """Losuje nowy PIN i wylogowuje dotychczasowe urządzenia. PIN widać tylko teraz."""
     revoke(db, employee_id)
-    pin = f"{secrets.randbelow(1_000_000):06d}"
+    pin = f"{secrets.randbelow(10**8):08d}"  # 8 cyfr, bo strona może być dostępna z internetu
     salt = secrets.token_bytes(16)
     db.add(EmployeePin(employee_id=employee_id, salt=salt.hex(), pin_hash=_hash_pin(pin, salt)))
     with _failures_lock:
