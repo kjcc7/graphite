@@ -207,7 +207,7 @@ actions.editEmployee = async (button) => {
           <div><label class="label" for="e-from">Obowiązuje od</label>
             <input class="field" id="e-from" type="date" value="${defaultFrom}"></div>
         </div>
-        <p class="hint">Przy podwyżce wpisz nową kwotę i datę. Wcześniejsze dni zostaną ze starą stawką. Pierwsza wpisana stawka działa też wstecz.</p>
+        <p class="hint">Przy podwyżce wpisz nową kwotę i datę. Wcześniejsze dni zostaną ze starą stawką. Pierwsza wpisana stawka działa też wstecz. Raporty i wydruki pokazują stawki tylko po włączeniu w Ustawieniach.</p>
         ${employee.rates.length ? `<ul class="mt-3 divide-y divide-stone-300 text-sm">${employee.rates.map((r, i) => `<li class="flex items-center justify-between gap-3 py-1">
           <span>${zl(r.grosze)} ${i ? `od ${plDate(r.valid_from)}` : "(pierwsza stawka)"}</span>
           <button type="button" class="btn btn-small btn-danger" data-action="deleteRate" data-id="${employee.id}" data-rate="${r.id}">Usuń</button></li>`).join("")}</ul>` : ""}
@@ -619,6 +619,7 @@ async function renderSettings() {
         ${input("day_start_hour", "Doba zaczyna się o godzinie", number(s.day_start_hour, 0, 12), "Dla zmian po północy ustaw np. 4: wyjście o 02:00 zaliczy się do poprzedniego dnia.")}
         ${input("timezone", "Strefa czasowa", `required value="${esc(s.timezone)}"`)}
       </div>
+      <div class="mt-5">${check("show_amounts", "Pokazuj stawki i kwoty w raportach", s.show_amounts, "Dotyczy też wydruku, Excela i CSV. Wpisane stawki zostają zapisane także po wyłączeniu.")}</div>
       <p class="hint mt-4">Zmiana tych ustawień przelicza wszystkie raporty, także z poprzednich miesięcy.</p>
     </section>
     <button class="btn btn-primary">Zapisz ustawienia</button>

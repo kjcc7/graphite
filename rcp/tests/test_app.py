@@ -300,7 +300,12 @@ def set_rate(client, employee_id, grosze, day):
                       json={"grosze": grosze, "valid_from": day})
 
 
+def show_amounts(client):
+    assert client.put("/api/settings", json={**client.get("/api/settings").json(), "show_amounts": True}).status_code == 200
+
+
 def test_rate_change_keeps_earlier_days(client, terminal):
+    show_amounts(client)
     terminal.logs = []
     for d in (0, 1):  # 10 i 11 marca po 8 h 20 min
         terminal.logs += [("12", t(8, day=d), 1, 0), ("12", t(16, 20, day=d), 1, 1)]
@@ -328,7 +333,22 @@ def test_rate_validation(client):
     assert client.delete(f"/api/employees/{emp}/rates/999").status_code == 404
 
 
+def test_amounts_hidden_by_default(client):
+    client.post("/api/sync")
+    emp = employee(client, "12")["id"]
+    set_rate(client, emp, 3150, "2026-01-01")
+    r = report(client)
+    assert r["totals"]["amount_grosze"] is None and r["month_rates"] == []
+    assert r["totals"]["worked_minutes"] == 510
+    cells = [str(c.value) for ws in workbook(client) for row in ws for c in row]
+    csv = client.get("/api/reports/monthly.csv", params={"month": "2026-03"}).content.decode("utf-8-sig")
+    for text in ("Kwota", "Stawka", "stawka", "31,50", "267"):
+        assert not any(text in c for c in cells) and text not in csv
+    assert employee(client, "12")["rate_grosze"] == 3150  # stawka nie została skasowana
+
+
 def test_amounts_in_excel_and_csv(client):
+    show_amounts(client)
     client.post("/api/sync")
     emp = employee(client, "12")["id"]
     set_rate(client, emp, 3150, "2026-01-01")

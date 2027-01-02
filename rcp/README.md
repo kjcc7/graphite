@@ -125,6 +125,8 @@ Ustawienia zapisane w panelu mają pierwszeństwo przed `.env`.
 - Dzień z brakującym odbiciem ma status „Do weryfikacji”, a do sumy wchodzą tylko pełne pary.
 - Drugie odbicie w ciągu 60 s jest pomijane (do zmiany w Ustawieniach).
 - Czas pracy jest nienormowany: liczone są same godziny, bez normy i nadgodzin.
+- **Stawki i kwoty** są domyślnie ukryte w raporcie, na wydruku, w Excelu i CSV. Włącza je opcja
+  „Pokazuj stawki i kwoty w raportach” w Ustawieniach.
 - **Stawka godzinowa** (Pracownicy → Edytuj): kwota = czas pracy × stawka z danego dnia. Podwyżkę
   wpisuje się z datą, więc wcześniejsze dni zostają ze starą stawką. Suma miesiąca jest zaokrąglana
   raz, na końcu, i może się różnić o grosze od sumy dni. Aplikacja nie liczy podatków ani składek.

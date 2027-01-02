@@ -56,6 +56,7 @@ class Settings(BaseModel):
     duplicate_window_seconds: int = Field(60, ge=0, le=3600)
     day_start_hour: int = Field(0, ge=0, le=12)
     timezone: str = "Europe/Warsaw"
+    show_amounts: bool = False  # stawki i kwoty w raporcie, na wydruku, w Excelu i CSV
 
     @field_validator("device_ip")
     @classmethod

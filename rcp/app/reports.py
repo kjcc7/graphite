@@ -95,7 +95,7 @@ def _monthly(
     shifts: dict[tuple[int, date], Shift], synced_until: datetime | None,
 ) -> dict:
     days = []
-    rates = _rates(employee)
+    rates = _rates(employee) if settings.show_amounts else []
     used_rates: list[int] = []
     earned = 0  # minuty × grosze; zaokrąglamy dopiero sumę
     totals = {"worked_minutes": 0, "days_worked": 0, "days_to_review": 0}
